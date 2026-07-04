@@ -1,0 +1,269 @@
+{
+  "meta": {
+    "site": "BPK ER",
+    "dataAsOfDate": "2026-07-02",
+    "retrievedAt": "2026-07-03T06:36:00+07:00",
+    "snapshotLabel": "Prepared ER snapshot",
+    "reportVersionLabel": "ER TIME VERSION"
+  },
+  "hero": {
+    "eyebrow": "BPK ER · MORNING COMMAND CENTER · ER TIME VERSION",
+    "headline": "Data as of 2026-07-02 · Yesterday Pressure · WTD Stable · MTD Stable · Admitted burden is the main downstream risk",
+    "headlineParts": {
+      "yesterdayStatus": "pressure",
+      "wtdStatus": "stable",
+      "mtdStatus": "stable",
+      "downstreamRiskNote": "Admitted burden is the main downstream risk"
+    },
+    "subtext": "Main objective = waiting time in ER / time spent in ER, defined as ER exit minus ER entry. The page is structured as What, So What, and Now What, with a dedicated ESI 2 monitor for the <2 hour threshold while keeping raw shift and ESI counts visible for the ER head.",
+    "badges": {
+      "site": "Site: BPK ER",
+      "dataAsOf": "Data as of: 2026-07-02",
+      "retrieved": "Retrieved: 2026-07-03 06:36",
+      "snapshotLabel": "Prepared ER snapshot"
+    },
+    "soWhatCard": {
+      "headline": "Admitted burden is the main downstream risk",
+      "subtext": "Flex morning staffing · Pre-empt bed flow"
+    },
+    "statTiles": {
+      "yesterday": {
+        "label": "Yesterday",
+        "status": "pressure",
+        "description": "current operational pressure"
+      },
+      "wtdPattern": {
+        "label": "WTD Pattern",
+        "status": "stable",
+        "description": "repeat weekly signal"
+      }
+    }
+  },
+  "what": {
+    "sectionTitle": "Yesterday waiting-time snapshot",
+    "sectionSubtitle": "What happened on 2026-07-02",
+    "kpiCards": {
+      "waitingTimeInEr": {
+        "status": "stable",
+        "valueMinutes": 85,
+        "vsBaselineMinutes": 14,
+        "p90Minutes": 216,
+        "footnote": "Waiting-related KPIs use time spent in ER = ER exit timestamp minus ER entry timestamp."
+      },
+      "esi2Within2Hrs": {
+        "status": "pressure",
+        "actualPct": 40.0,
+        "targetPct": 80,
+        "breachCases": 6,
+        "measuredPct": 100
+      },
+      "esi2Load": {
+        "status": "pressure",
+        "caseCount": 10,
+        "sharePct": 15.9,
+        "shareVsBaselinePpt": 4.2,
+        "footnoteTh": "ใช้ดูว่าความหนักของ case mix ทำให้ waiting time แย่ลงหรือไม่"
+      },
+      "esi2Monitor": {
+        "status": "pressure",
+        "targetLabel": "< 2 hrs",
+        "actualPct": 40.0,
+        "actualLabel": "Below target",
+        "measuredPct": 100,
+        "breachCases": 6,
+        "esi2Total": 10,
+        "measuredCases": 10
+      }
+    },
+    "over4hCases": {
+      "status": "stable",
+      "caseCount": 3,
+      "contextLabel": "all ER visits yesterday"
+    },
+    "shiftBreakdown": [
+      { "shift": "day", "visits": 12, "medianMinutes": 62, "over4hCases": 0 },
+      { "shift": "afternoon", "visits": 33, "medianMinutes": 51, "over4hCases": 1 },
+      { "shift": "night", "visits": 18, "medianMinutes": 138, "over4hCases": 2 }
+    ],
+    "acuityMix": [
+      { "esiLevel": "esi2", "label": "ESI 2", "count": 10 },
+      { "esiLevel": "esi3", "label": "ESI 3", "count": 31 },
+      { "esiLevel": "esi4", "label": "ESI 4", "count": 10 },
+      { "esiLevel": "esi5", "label": "ESI 5", "count": 10 },
+      { "esiLevel": "no_esi", "label": "No ESI", "count": 2 }
+    ]
+  },
+  "soWhatArrivals": {
+    "sectionTitle": "Arrivals versus baseline",
+    "subtext": "Check first whether waiting pressure is driven by demand surge before concluding it is only a process problem.",
+    "hourly": [
+      { "hour": 0, "arrivals": 1, "baseline": 1.5 },
+      { "hour": 1, "arrivals": 1, "baseline": 1.2 },
+      { "hour": 2, "arrivals": 0, "baseline": 0.8 },
+      { "hour": 3, "arrivals": 0, "baseline": 0.5 },
+      { "hour": 4, "arrivals": 1, "baseline": 0.8 },
+      { "hour": 5, "arrivals": 1, "baseline": 1.0 },
+      { "hour": 6, "arrivals": 2, "baseline": 1.8 },
+      { "hour": 7, "arrivals": 2, "baseline": 2.2 },
+      { "hour": 8, "arrivals": 2, "baseline": 2.8 },
+      { "hour": 9, "arrivals": 2, "baseline": 2.6 },
+      { "hour": 10, "arrivals": 2, "baseline": 2.8 },
+      { "hour": 11, "arrivals": 2, "baseline": 2.6 },
+      { "hour": 12, "arrivals": 2, "baseline": 2.8 },
+      { "hour": 13, "arrivals": 2, "baseline": 2.6 },
+      { "hour": 14, "arrivals": 3, "baseline": 3.2 },
+      { "hour": 15, "arrivals": 4, "baseline": 4.0 },
+      { "hour": 16, "arrivals": 4, "baseline": 4.3 },
+      { "hour": 17, "arrivals": 5, "baseline": 5.5 },
+      { "hour": 18, "arrivals": 7, "baseline": 8.2 },
+      { "hour": 19, "arrivals": 6, "baseline": 7.0 },
+      { "hour": 20, "arrivals": 5, "baseline": 5.8 },
+      { "hour": 21, "arrivals": 4, "baseline": 4.5 },
+      { "hour": 22, "arrivals": 3, "baseline": 3.2 },
+      { "hour": 23, "arrivals": 2, "baseline": 2.1 }
+    ]
+  },
+  "soWhatFactors": {
+    "sectionTitle": "Why waiting time moved",
+    "tags": ["YESTERDAY PRESSURE", "WTD STABLE", "REPEAT SHIFT: DAY SHIFT"],
+    "headline": "Admitted burden is the main downstream risk",
+    "factors": [
+      {
+        "key": "complexity_shift",
+        "title": "Complexity shift",
+        "status": "pressure",
+        "descriptionEn": "ESI 1-2 share +4.2 ppt vs baseline",
+        "descriptionTh": "เคสมิกซ์หนักขึ้นเมื่อเทียบกับรูปแบบปกติ"
+      },
+      {
+        "key": "downstream_bottleneck",
+        "title": "Downstream bottleneck",
+        "status": "pressure",
+        "descriptionEn": "Admitted ER time -1 min vs WTD average",
+        "descriptionTh": "ยังไม่มีสัญญาณคอขวดชัดเจนในทางเดิน admit flow"
+      },
+      {
+        "key": "supply_mismatch",
+        "title": "Likely supply mismatch",
+        "status": "pressure",
+        "descriptionEn": "Top WTD shift = Day Shift with highest breach load",
+        "descriptionTh": "ควร review coverage ช่วงเวลาที่ pressure เกิดซ้ำ"
+      },
+      {
+        "key": "demand_surge",
+        "title": "Demand surge",
+        "status": "stable",
+        "descriptionEn": "Visits -15.3% vs same-weekday baseline",
+        "descriptionTh": "ปริมาณผู้ป่วยสูงหรือต่ำกว่าค่าฐานของวันเดียวกันในอดีต"
+      }
+    ]
+  },
+  "leadingIndicators": {
+    "sectionTitle": "Signals that move before waiting-time outcomes",
+    "subtext": "Use this layer for upstream pressure detection. Lag outcome repetition was removed to keep the command center decision-tight.",
+    "indicators": [
+      {
+        "key": "demand_vs_baseline",
+        "title": "Demand versus baseline",
+        "subtextTh": "ดูว่าปริมาณเพิ่มจากคนไข้เข้าเกิน pattern ปกติหรือไม่",
+        "status": "stable",
+        "value": "63 visits",
+        "comparison": "Baseline 74 · -15.3%"
+      },
+      {
+        "key": "peak_hour_surge",
+        "title": "Peak-hour surge",
+        "subtextTh": "ใช้จับ crowding window สำหรับเวรเข้าและ flex coverage",
+        "status": "stable",
+        "value": "18:00 · 7 arrivals",
+        "comparison": "Baseline 8.2 arrivals"
+      },
+      {
+        "key": "esi2_load",
+        "title": "ESI 2 load",
+        "subtextTh": "acuity mix หนักขึ้นมักดัน waiting time ก่อน lag KPI แย่ลง",
+        "status": "pressure",
+        "value": "10 cases · 15.9%",
+        "comparison": "ESI 1-2 share vs baseline +4.2 ppt"
+      },
+      {
+        "key": "repeat_shift_pressure",
+        "title": "Repeat shift pressure",
+        "subtextTh": "ใช้ดูว่า pressure เกิดซ้ำใน shift เดิมหรือไม่",
+        "status": "pressure",
+        "value": "Day Shift",
+        "comparison": "Highest breach load 15"
+      }
+    ]
+  },
+  "laggingTrend": {
+    "sectionTitle": "WTD ER time and volume",
+    "subtext": "Median ER time remains the confirmation KPI. ER visits stay only as context on whether delay is volume-led.",
+    "series": [
+      { "label": "Mon", "medianErTimeMinutes": 82, "erVisits": 68 },
+      { "label": "Tue", "medianErTimeMinutes": 79, "erVisits": 65 },
+      { "label": "Wed", "medianErTimeMinutes": 88, "erVisits": 70 },
+      { "label": "Thu", "medianErTimeMinutes": 85, "erVisits": 63 }
+    ]
+  },
+  "exceptions": {
+    "sectionTitle": "Exception note",
+    "items": [
+      {
+        "title": "Diagnostics flow",
+        "status": "blocked",
+        "note": "No strong internal flow signal"
+      }
+    ]
+  },
+  "actionBoard": {
+    "sectionTitle": "Morning action board",
+    "subtext": "Prioritized actions for today with lead and lag KPIs",
+    "actions": [
+      {
+        "priority": "P1",
+        "status": "ACTIVE",
+        "ownerRole": "ER Head / Charge Nurse",
+        "dueLabel": "Due before 09:00",
+        "title": "Peak-hour coverage",
+        "context": "No material demand/supply signal beyond baseline",
+        "action": "Review flex staffing / morning-peak coverage",
+        "leadKpi": "Peak hour 18:00 arrivals vs baseline",
+        "lagKpi": "Median ER time / >4h cases"
+      },
+      {
+        "priority": "P1",
+        "status": "ACTIVE",
+        "ownerRole": "ER Physician Lead",
+        "dueLabel": "Due next peak window",
+        "title": "ESI 2 under 2h",
+        "context": "ESI 2 time in ER below target or exit timestamps incomplete",
+        "action": "Review ESI 2 queue ownership, physician response, diagnostics acceleration",
+        "leadKpi": "ESI 2 count / share / queue ownership",
+        "lagKpi": "ESI 2 within 2 hrs / breach cases"
+      },
+      {
+        "priority": "P1",
+        "status": "ACTIVE",
+        "ownerRole": "Bed Mgmt + IPD Ops",
+        "dueLabel": "Due before 09:30",
+        "title": "Bed-flow release",
+        "context": "Admitted ER time and admitted share elevated",
+        "action": "Escalate with bed management / inpatient ops",
+        "leadKpi": "Admitted share / admitted queue",
+        "lagKpi": "Admitted ER time / >4h cases"
+      }
+    ]
+  },
+  "definitionNote": {
+    "sectionTitle": "Metric caveat and refresh rule",
+    "primaryKpiRule": "total_er_time",
+    "caveat": "Real warehouse aggregate refresh. All waiting-related KPIs in this ER command center use total ER time from entry to ER exit; raw shift visit counts and ESI mix are kept as operational context.",
+    "shiftRule": {
+      "day": "07:00-17:00",
+      "afternoon": "17:00-24:00",
+      "night": "24:00-07:00"
+    },
+    "refreshModel": "Prepared aggregate JSON snapshot. Browser refresh reloads the latest ER file but does not rerun warehouse queries."
+  }
+}

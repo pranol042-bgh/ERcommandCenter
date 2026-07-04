@@ -1,36 +1,102 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# BPK ER Morning Command Center
 
-## Getting Started
+Redesigned UI for the ER waiting-time command center dashboard. The frontend
+(Next.js/React) renders data from **one REST endpoint**. To go live, your team
+needs to make that endpoint return real data matching a documented JSON shape
+— you should not need to touch any UI/component code to do that.
 
-First, run the development server:
+## Quick start (local development)
+
+Requires Node.js 20+.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000/er](http://localhost:3000/er). This serves mock
+data from `src/mocks/er-snapshot.sample.json` — no database required to run
+or preview the UI.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Production run (on your own local server, no internet required)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Plain Node:**
 
-## Learn More
+```bash
+npm run build
+npm start        # serves on port 3000; set PORT to change
+```
 
-To learn more about Next.js, take a look at the following resources:
+**Docker:**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+docker build -t bpk-er-dashboard .
+docker run -p 3000:3000 bpk-er-dashboard
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+No external/cloud services are called by this app. Once you wire in your data
+source (below), all traffic stays on your network.
 
-## Deploy on Vercel
+## The API contract — read this first
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Endpoint: `GET /api/er-snapshot?date=YYYY-MM-DD`
+- Full TypeScript shape: [`src/types/er-snapshot.ts`](src/types/er-snapshot.ts)
+- Field-by-field mapping to your Postgres schema: [`docs/api-contract.md`](docs/api-contract.md)
+- Example valid payload: [`src/mocks/er-snapshot.sample.json`](src/mocks/er-snapshot.sample.json)
+- `date` is optional; when omitted, return the latest available snapshot.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Where to plug in your real data (the one file to change)
+
+```
+src/lib/data/er-snapshot.repository.ts
+→ function fetchErSnapshot({ date, site })
+```
+
+Replace its body with one of:
+
+- **(a)** A Postgres query mapping `er_daily_kpi_fact` / `er_hourly_flow_fact` /
+  `er_waiting_coverage_fact` / `er_encounter_fact` to the `ErSnapshot` shape —
+  see the mapping table in `docs/api-contract.md`.
+- **(b)** A call to an existing ETL/aggregate JSON output (file read or
+  internal HTTP fetch).
+- **(c)** A reverse proxy to your current `/?view=er` JSON endpoint, with a
+  thin mapping layer if field names differ.
+
+Keep the function's signature and return type (`ErSnapshot`) unchanged —
+everything downstream (the route handler, the page, every component) depends
+only on that type, not on how the data was produced.
+
+## Validating your payload
+
+```bash
+npm run validate:fixture
+```
+
+Runs the sample JSON through the same Zod schema (`src/types/er-snapshot.schema.ts`)
+used to validate any real payload — point it at your own query output while
+developing to catch shape mismatches before they reach the UI.
+
+## Project structure
+
+```
+src/app/er/page.tsx              main dashboard page (server component)
+src/app/api/er-snapshot/route.ts REST route, calls the repository below
+src/lib/data/                    data access — the one integration point
+src/types/er-snapshot.ts         canonical API contract (TypeScript)
+src/types/er-snapshot.schema.ts  same contract, as a runtime Zod schema
+src/mocks/                       local dev fixture matching the contract
+src/components/                 one folder per dashboard section
+docs/api-contract.md             field-by-field DB mapping notes
+```
+
+## Design/theme notes
+
+Dark navy/teal/amber theme tokens live in `src/app/globals.css` (`:root` /
+`@theme inline` blocks). Adjust there to rebrand — components consume CSS
+variables, so no per-component color edits are needed.
+
+## Support / handoff notes
+
+Rebuilt UI/UX for the existing "ER Morning Command Center" report. Contact the
+original requester for questions on the report's intent (What / So What / Now
+What structure, KPI definitions).

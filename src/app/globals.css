@@ -1,26 +1,44 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --color-bg-base: #0a0e14;
+  --color-bg-surface: #10161f;
+  --color-bg-surface-raised: #161d29;
+  --color-border-subtle: #232b38;
+
+  --color-text-primary: #e8edf5;
+  --color-text-secondary: #9aa5b5;
+  --color-text-muted: #6b7688;
+
+  --color-accent-teal: #2dd4bf;
+  --color-accent-teal-soft: #0f2e2a;
+  --color-accent-amber: #f5a623;
+  --color-accent-amber-soft: #3a2a0f;
+
+  --color-status-stable: #2dd4bf;
+  --color-status-stable-bg: #0f2e2a;
+  --color-status-pressure: #f55d6e;
+  --color-status-pressure-bg: #3a1520;
+  --color-status-blocked: #f55d6e;
+  --color-status-blocked-bg: #3a1520;
+  --color-status-active: #2dd4bf;
+  --color-status-active-bg: #0f2e2a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-bg-base: var(--color-bg-base);
+  --color-bg-surface: var(--color-bg-surface);
+  --color-bg-surface-raised: var(--color-bg-surface-raised);
+  --color-border-subtle: var(--color-border-subtle);
+  --color-text-primary: var(--color-text-primary);
+  --color-text-secondary: var(--color-text-secondary);
+  --color-text-muted: var(--color-text-muted);
+  --color-accent-teal: var(--color-accent-teal);
+  --color-accent-amber: var(--color-accent-amber);
+  --font-sans: var(--font-inter);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
 }
