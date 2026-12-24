@@ -1,0 +1,104 @@
+import { PATHWAY_LABELS } from "@/config/er-live.config";
+import type { Tile } from "@/lib/live/board";
+import { countdown, stay } from "@/lib/live/format";
+import { TimeChip } from "./TimeChip";
+
+export function EsiBadge({ esi }: { esi: Tile["esi"] }) {
+  if (!esi) {
+    return (
+      <span className="rounded border border-live-line px-1.5 text-sm font-semibold text-live-soft">ESI ?</span>
+    );
+  }
+  // Acuity is shown by weight, not hue: red and amber are reserved for lateness.
+  const tone = esi <= 2 ? "bg-live-ink text-live-page" : "border border-live-line text-live-soft";
+  return <span className={`rounded px-1.5 text-sm font-bold whitespace-nowrap ${tone}`}>ESI {esi}</span>;
+}
+
+export function PatientLine({ tile }: { tile: Tile }) {
+  const sex = tile.sex === "M" ? "ช" : tile.sex === "F" ? "ญ" : "";
+  const who = [tile.displayName, `${sex} ${tile.age ?? ""}`.trim(), tile.complaint].filter(Boolean);
+  return <span className="truncate">{who.join(" · ")}</span>;
+}
+
+export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
+  // Tiles arrive most urgent first, so a double-assigned bed shows the sicker patient.
+  const [tile, ...others] = occupants;
+
+  if (!tile) {
+    return (
+      <div className="flex items-start justify-between rounded-lg border border-dashed border-live-line px-3 py-2 text-live-faint">
+        <span className="text-2xl font-bold leading-tight">{id}</span>
+        <span className="pt-1 text-base">ว่าง</span>
+      </div>
+    );
+  }
+
+  const top = tile.tasks[0];
+  // Only guideline care and the ESI 2 KPI tint the whole tile. If a late ankle
+  // film glowed as red as a missing ECG, staff would learn to ignore both.
+  const tone = !top
+    ? "border-l-live-line bg-live-card"
+    : top.clock.status === "overdue"
+      ? `border-l-live-over ${top.rank === 3 ? "bg-live-card" : "bg-live-over-wash"}`
+      : `border-l-live-warn ${top.rank === 3 ? "bg-live-card" : "bg-live-warn-wash"}`;
+
+  return (
+    <div className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-l-[0.375rem] px-3 pt-1.5 pb-1.5 ${tone}`}>
+      <div className="flex items-center gap-2">
+        <span className="text-2xl font-bold leading-tight">{id}</span>
+        <EsiBadge esi={tile.esi} />
+        {tile.pathway ? (
+          <span className="rounded bg-live-raised px-1.5 text-sm font-bold text-live-accent">
+            {PATHWAY_LABELS[tile.pathway].tag}
+          </span>
+        ) : null}
+        <span className="ml-auto text-2xl font-bold leading-tight tabular-nums">{stay(tile.stayMinutes)}</span>
+      </div>
+
+      <div className="flex items-center gap-1.5 text-sm leading-normal text-live-soft">
+        {others.length > 0 ? <Flag>ซ้ำเตียง +{others.length}</Flag> : null}
+        {tile.temporary ? <Flag>ยังไม่มี HN</Flag> : null}
+        {tile.previousEsi ? <Flag>เดิม ESI {tile.previousEsi}</Flag> : null}
+        {tile.lateEntryMinutes ? <Flag>คัดกรองลงช้า {tile.lateEntryMinutes} น.</Flag> : null}
+        <PatientLine tile={tile} />
+      </div>
+
+      <div className="mt-auto truncate text-lg leading-normal font-semibold">
+        {top ? top.action : tile.phase}
+      </div>
+      <div className="flex h-8 min-w-0 items-center justify-between gap-2 text-base text-live-soft">
+        {top ? (
+          <>
+            <span className="truncate">{top.owner}</span>
+            <TimeChip clock={top.clock} extra={tile.tasks.length - 1} />
+          </>
+        ) : tile.next ? (
+          <>
+            <span className="truncate">ถัดไป {tile.next.action}</span>
+            <span className="shrink-0 font-semibold">{countdown(tile.next.clock)} น.</span>
+          </>
+        ) : null}
+      </div>
+
+      {tile.esi2 ? <StayBar elapsed={tile.esi2.elapsedMinutes} target={tile.esi2.targetMinutes} /> : null}
+    </div>
+  );
+}
+
+function Flag({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="shrink-0 rounded border border-live-accent/60 px-1 text-sm font-semibold text-live-accent">
+      {children}
+    </span>
+  );
+}
+
+function StayBar({ elapsed, target }: { elapsed: number; target: number }) {
+  const share = Math.min(1, elapsed / target);
+  const fill = elapsed > target ? "bg-live-over" : share >= 0.75 ? "bg-live-warn" : "bg-live-soft";
+  return (
+    <div className="absolute inset-x-0 bottom-0 h-1 bg-live-raised">
+      <div className={`h-full ${fill}`} style={{ width: `${share * 100}%` }} />
+    </div>
+  );
+}

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { fetchErSnapshot } from "@/lib/data/er-snapshot.repository";
+import { isValidIsoDate } from "@/lib/format";
 import { PageShell } from "@/components/layout/PageShell";
 import { HeroHeader } from "@/components/hero/HeroHeader";
 import { SoWhatSideCard } from "@/components/hero/SoWhatSideCard";
@@ -19,6 +20,9 @@ interface ErPageProps {
 
 export default async function ErPage({ searchParams }: ErPageProps) {
   const { date, site } = await searchParams;
+  if (date && !isValidIsoDate(date)) {
+    notFound();
+  }
   const snapshot = await fetchErSnapshot({ date, site });
 
   if (!snapshot) {

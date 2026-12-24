@@ -1,0 +1,159 @@
+// Contract between a live data source (iMed view, or the simulator) and the
+// live board. The source supplies raw timestamps only; every status, countdown
+// and percentage is derived in src/lib/live so that there is a single set of rules.
+
+import { z } from "zod";
+
+const instant = z.iso.datetime({ offset: true });
+const event = instant.nullable().default(null);
+
+export const esiSchema = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+]);
+
+export const orderSchema = z.object({
+  id: z.string(),
+  type: z.enum(["ecg", "lab", "xray", "ct", "consult"]),
+  label: z.string(),
+  orderedAt: instant,
+  /** Result released, film reported, or consultant arrived. */
+  completedAt: event,
+});
+
+export const acsSchema = z.object({
+  kind: z.literal("acs"),
+  /** null until the first ECG has been read. */
+  variant: z.enum(["stemi", "nste"]).nullable().default(null),
+  reperfusion: z.enum(["ppci", "transfer_pci", "fibrinolysis"]).default("ppci"),
+  ecgAt: event,
+  aspirinAt: event,
+  aspirinContraindicated: z.boolean().default(false),
+  troponinSampledAt: event,
+  troponinAt: event,
+  /** Set false when the first hs-troponin already settles the diagnosis. */
+  troponinRepeatNeeded: z.boolean().default(true),
+  troponinRepeatAt: event,
+  cathCalledAt: event,
+  reperfusedAt: event,
+});
+
+export const sepsisSchema = z.object({
+  kind: z.literal("sepsis"),
+  recognizedAt: instant,
+  likelihood: z.enum(["shock", "probable", "possible"]),
+  hypotension: z.boolean().default(false),
+  lactateAt: event,
+  lactateValue: z.number().nullable().default(null),
+  lactateRepeatAt: event,
+  cultureAt: event,
+  antibioticAt: event,
+  /** 30 mL/kg crystalloid completed. */
+  fluidAt: event,
+  /** Physician decided against the full bolus (e.g. heart failure, ESRD). */
+  fluidDeferred: z.boolean().default(false),
+});
+
+export const headInjurySchema = z.object({
+  kind: z.literal("head_injury"),
+  injuredAt: event,
+  /** When a CT risk factor was identified; starts the 1-hour CT clock. */
+  riskIdentifiedAt: event,
+  ctUrgency: z.enum(["within_1h", "within_8h", "none"]),
+  ctAt: event,
+  ctReportAt: event,
+  ctPositive: z.boolean().default(false),
+  neurosurgeryAt: event,
+  gcs: z.array(z.object({ at: instant, score: z.number().int().min(3).max(15) })).default([]),
+});
+
+export const pathwaySchema = z.discriminatedUnion("kind", [
+  acsSchema,
+  sepsisSchema,
+  headInjurySchema,
+]);
+
+export const encounterSchema = z.object({
+  id: z.string().min(1),
+  /** Being treated before registration; no HN exists yet. */
+  temporary: z.boolean().default(false),
+  hn: z.string().nullable().default(null),
+  name: z.string().nullable().default(null),
+  sex: z.enum(["M", "F"]).nullable().default(null),
+  age: z.number().int().nonnegative().nullable().default(null),
+  complaint: z.string().default(""),
+  bed: z.string().nullable().default(null),
+  esi: esiSchema.nullable().default(null),
+  /** ESI before the latest re-triage, when it changed. */
+  previousEsi: esiSchema.nullable().default(null),
+  arrivedAt: instant,
+  triagedAt: event,
+  /** When triage was saved, as opposed to when it happened. */
+  triageRecordedAt: event,
+  doctorSeenAt: event,
+  dispositionAt: event,
+  disposition: z.enum(["admit", "discharge", "refer"]).nullable().default(null),
+  destination: z.string().nullable().default(null),
+  departedAt: event,
+  orders: z.array(orderSchema).default([]),
+  pathway: pathwaySchema.nullable().default(null),
+});
+
+export type Esi = z.infer<typeof esiSchema>;
+export type Order = z.infer<typeof orderSchema>;
+export type OrderType = Order["type"];
+export type AcsPathway = z.infer<typeof acsSchema>;
+export type SepsisPathway = z.infer<typeof sepsisSchema>;
+export type HeadInjuryPathway = z.infer<typeof headInjurySchema>;
+export type Pathway = z.infer<typeof pathwaySchema>;
+export type PathwayKind = Pathway["kind"];
+export type Encounter = z.infer<typeof encounterSchema>;
+export type EncounterInput = z.input<typeof encounterSchema>;
+
+/** What the browser receives: identity is already masked on the server. */
+export type BoardEncounter = Omit<Encounter, "name" | "hn"> & {
+  displayName: string;
+  hnTail: string | null;
+};
+
+export interface Tally {
+  met: number;
+  total: number;
+}
+
+export type SlaKey =
+  | "triage"
+  | "doctor"
+  | "ecg"
+  | "lab"
+  | "xray"
+  | "ct"
+  | "consult"
+  | "boarding";
+
+export interface Stats24h {
+  esi2: Tally;
+  sla: Record<SlaKey, Tally>;
+  pathways: Record<PathwayKind, { steps: Record<string, Tally>; bundle: Tally }>;
+}
+
+export interface LiveSnapshot {
+  /** Bumped when this shape changes, so TVs left running reload themselves. */
+  version: number;
+  generatedAt: string;
+  source: {
+    simulated: boolean;
+    status: "ok" | "error";
+    /** Time the source data was true. null = never connected. */
+    observedAt: string | null;
+  };
+  /** Source rows that failed validation and therefore are NOT on the board. */
+  rejected: number;
+  encounters: BoardEncounter[];
+  stats: Stats24h;
+}
+
+export const SNAPSHOT_VERSION = 1;

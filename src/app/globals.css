@@ -23,6 +23,9 @@
   --color-status-blocked-bg: #3a1520;
   --color-status-active: #2dd4bf;
   --color-status-active-bg: #0f2e2a;
+
+  --font-inter: "Inter Variable", "IBM Plex Sans Thai", sans-serif;
+  --font-plex-thai: "IBM Plex Sans Thai", sans-serif;
 }
 
 @theme inline {
@@ -36,6 +39,31 @@
   --color-accent-teal: var(--color-accent-teal);
   --color-accent-amber: var(--color-accent-amber);
   --font-sans: var(--font-inter);
+
+  /* Live board. Red and amber mean "act now" and nothing else on this screen. */
+  --font-live: var(--font-plex-thai);
+  --color-live-page: #0b0f14;
+  --color-live-card: #141a21;
+  --color-live-raised: #212a34;
+  --color-live-line: #2a3440;
+  --color-live-ink: #f1f4f7;
+  --color-live-soft: #b4bfcb;
+  --color-live-faint: #8996a4;
+  --color-live-ok: #35c46a;
+  --color-live-warn: #fbb315;
+  --color-live-warn-wash: #2b2412;
+  --color-live-over: #d93636;
+  --color-live-over-wash: #331719;
+  --color-live-missed: #ff9c9c;
+  --color-live-accent: #7db7f5;
+}
+
+/*
+ * The board is laid out at 120rem x 67.5rem (1920x1080). Scaling the root font
+ * keeps exactly one screen on any 16:9 TV, including 4K, with no scrolling.
+ */
+html:has([data-live-board]) {
+  font-size: min(calc(100vw / 120), calc(100vh / 67.5));
 }
 
 body {

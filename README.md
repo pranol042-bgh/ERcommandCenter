@@ -1,4 +1,17 @@
-# BPK ER Morning Command Center
+# BPK ER Command Center
+
+Two screens in one app:
+
+| Path | For | Data |
+|---|---|---|
+| `/er/live` | Charge nurse, on a wall TV | Real time, one screen, every bed. **Simulated patients** until iMed is connected |
+| `/er` | ER head, morning review | Yesterday's report |
+
+**The live board has its own guide: [`docs/live-board.md`](docs/live-board.md)**
+(iMed fields needed, clinical time targets to confirm, TV setup). The rest of
+this file is about the morning report at `/er`.
+
+## Morning report
 
 Redesigned UI for the ER waiting-time command center dashboard. The frontend
 (Next.js/React) renders data from **one REST endpoint**. To go live, your team
@@ -14,11 +27,15 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3000/er](http://localhost:3000/er). This serves mock
+Open [http://localhost:3000/er/live](http://localhost:3000/er/live) for the live
+board, or [http://localhost:3000/er](http://localhost:3000/er) for the report.
+`npm test` runs the live board's clinical rule tests. The report serves mock
 data from `src/mocks/er-snapshot.sample.json` — no database required to run
 or preview the UI.
 
-## Production run (on your own local server, no internet required)
+## Production run (on your own local server)
+
+Installing packages needs internet once. Building and running do not.
 
 **Plain Node:**
 
