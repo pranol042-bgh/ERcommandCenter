@@ -262,7 +262,7 @@ function headInjurySteps(enc: ClinicalEncounter, p: HeadInjuryPathway, now: numb
     neuroObsStep(p, now),
     {
       key: "neurosurgery",
-      action: "ปรึกษาศัลยแพทย์ระบบประสาท",
+      action: "ปรึกษาศัลย์ประสาท",
       owner: "แพทย์",
       clock:
         p.ctPositive && p.ctReportAt
@@ -270,6 +270,15 @@ function headInjurySteps(enc: ClinicalEncounter, p: HeadInjuryPathway, now: numb
           : null,
     },
   ];
+}
+
+/** Latest GCS against the best one so far, when it is lower. */
+export function gcsDrop(enc: ClinicalEncounter): { from: number; to: number } | null {
+  if (enc.pathway?.kind !== "head_injury" || enc.pathway.gcs.length === 0) return null;
+  const { gcs } = enc.pathway;
+  const latest = gcs.reduce((a, b) => (Date.parse(b.at) >= Date.parse(a.at) ? b : a)).score;
+  const best = Math.max(...gcs.map((g) => g.score));
+  return latest < best ? { from: best, to: latest } : null;
 }
 
 export function evaluatePathway(enc: ClinicalEncounter, now: number): StepResult[] {

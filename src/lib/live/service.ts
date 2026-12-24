@@ -11,6 +11,7 @@ import { computeStats } from "./stats";
 
 const POLL_MS = 10_000;
 const FETCH_TIMEOUT_MS = 8_000;
+const DAY_MS = 24 * 60 * 60_000;
 
 interface Listener {
   onSnapshot(snapshot: LiveSnapshot): void;
@@ -38,8 +39,6 @@ function parseRows(rows: unknown[]): { valid: Encounter[]; rejected: number } {
  * One poller shared by every connected screen, so ten TVs cost iMed the same as
  * one. It runs only while somebody is watching.
  */
-const DAY_MS = 24 * 60 * 60_000;
-
 export class LiveService {
   private last: LiveSnapshot | null = null;
   private inflight: Promise<LiveSnapshot> | null = null;
@@ -111,7 +110,10 @@ export class LiveService {
       ]);
       const active = parseRows(feed.active);
       const closed = parseRows(feed.closed);
-      // A visit can stay open in the HIS after the patient moved to observation.
+      // Patients in observation left the ER but are still being cared for.
+      const observation = active.valid.filter(
+        (e) => e.departedAt && e.disposition === "observe" && !e.observationEndedAt
+      );
       const present = active.valid.filter((e) => !e.departedAt);
       const dayAgo = now.getTime() - DAY_MS;
       const left = active.valid.filter((e) => e.departedAt && Date.parse(e.departedAt) >= dayAgo);
@@ -121,6 +123,7 @@ export class LiveService {
         source: { simulated: source.simulated, status: "ok", observedAt: feed.observedAt },
         rejected: active.rejected,
         encounters: present.map(toBoardEncounter),
+        observation: observation.map(toBoardEncounter),
         stats: computeStats(present, [...left, ...closed.valid], now.getTime()),
       };
     } catch (error) {
@@ -138,6 +141,7 @@ export class LiveService {
         },
         rejected: last?.rejected ?? 0,
         encounters: last?.encounters ?? [],
+        observation: last?.observation ?? [],
         stats: last?.stats ?? computeStats([], [], now.getTime()),
       };
     } finally {

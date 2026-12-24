@@ -10,7 +10,7 @@ import {
 } from "@/config/er-live.config";
 import type { BoardEncounter, Esi, PathwayKind, SlaKey } from "@/types/er-live";
 import { MINUTE, needsAttention, runClock, type Clock } from "./clock";
-import { evaluatePathway, type ClinicalEncounter, type Owner, type StepResult } from "./pathways";
+import { evaluatePathway, gcsDrop, type ClinicalEncounter, type Owner, type StepResult } from "./pathways";
 import { slaClocks, type SlaClock } from "./sla";
 
 /** 1 = time-critical care, 2 = the ESI 2 stay KPI, 3 = service levels. */
@@ -41,8 +41,11 @@ export interface Tile {
   pathway: PathwayKind | null;
   steps: StepResult[];
   tasks: Task[];
-  /** What comes next when nothing is urgent: guideline care first, then nearest due. */
+  /** Work not yet pressing: guideline care first, then nearest due. */
+  upcoming: Task[];
+  /** The first of `upcoming`, shown when nothing is urgent. */
   next: Task | null;
+  gcsDrop: { from: number; to: number } | null;
   /** Minutes between triage happening and being saved, when notably late. */
   lateEntryMinutes: number | null;
 }
@@ -70,7 +73,8 @@ export interface Board {
 function phaseOf(enc: ClinicalEncounter): { label: string; owner: Owner } {
   if (!enc.triagedAt) return { label: "รอคัดกรอง", owner: "พยาบาล" };
   if (!enc.doctorSeenAt) return { label: "รอแพทย์ตรวจ", owner: "แพทย์" };
-  if (enc.dispositionAt) {
+  const inObservation = enc.disposition === "observe" && enc.departedAt !== null;
+  if (enc.dispositionAt && !inObservation) {
     if (enc.disposition === "admit") {
       return { label: `รอขึ้น ${enc.destination ?? "หอผู้ป่วย"}`, owner: "หอผู้ป่วย" };
     }
@@ -88,6 +92,7 @@ function phaseOf(enc: ClinicalEncounter): { label: string; owner: Owner } {
     const names = open.slice(0, 2).map((o) => o.label).join(", ");
     return { label: `รอ ${names}${open.length > 2 ? ` +${open.length - 2}` : ""}`, owner };
   }
+  if (inObservation) return { label: "สังเกตอาการ", owner: "พยาบาล" };
   return { label: "รอแพทย์ตัดสินใจ", owner: "แพทย์" };
 }
 
@@ -140,7 +145,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     });
   }
   const tasks = running.filter((t) => needsAttention(t.clock.status)).sort(compareTasks);
-  const [next = null] = running
+  const upcoming = running
     .filter((t) => t.clock.status === "pending" && t.rank !== 2)
     .sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
 
@@ -166,12 +171,14 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     pathway: enc.pathway?.kind ?? null,
     steps,
     tasks,
-    next,
+    upcoming,
+    next: upcoming[0] ?? null,
+    gcsDrop: gcsDrop(enc),
     lateEntryMinutes: entryDelay >= LATE_ENTRY_MINUTES ? Math.round(entryDelay) : null,
   };
 }
 
-function compareTiles(a: Tile, b: Tile): number {
+export function compareTiles(a: Tile, b: Tile): number {
   if (a.tasks.length && b.tasks.length) return compareTasks(a.tasks[0], b.tasks[0]);
   if (a.tasks.length !== b.tasks.length) return b.tasks.length - a.tasks.length;
   return (a.esi ?? 0) - (b.esi ?? 0) || b.stayMinutes - a.stayMinutes;

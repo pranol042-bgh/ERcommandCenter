@@ -4,11 +4,14 @@ export interface LiveFeed {
    * timestamp, not the query time, so replication lag shows up on screen.
    */
   observedAt: string;
-  /** Everyone in the ER now, from registration onward (not only after triage). */
+  /**
+   * Everyone in the ER now, from registration onward (not only after triage),
+   * and everyone who moved from the ER to observation and is still there.
+   */
   active: unknown[];
   /**
-   * Visits that left the ER in the last 24 hours, including to observation.
-   * Send each visit in one list only, or it is counted twice.
+   * Visits that left the ER in the last 24 hours, except those still in
+   * observation. Send each visit in one list only, or it is counted twice.
    */
   closed: unknown[];
 }

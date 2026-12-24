@@ -1,7 +1,8 @@
-import { FRESHNESS, SITE_LABEL } from "@/config/er-live.config";
+import { FRESHNESS } from "@/config/er-live.config";
 import { ago, clockDate, clockTime, shiftName } from "@/lib/live/format";
 
 interface BoardHeaderProps {
+  title: string;
   now: number;
   ageSeconds: number;
   connected: boolean;
@@ -9,11 +10,11 @@ interface BoardHeaderProps {
   rejected: number;
 }
 
-export function BoardHeader({ now, ageSeconds, connected, simulated, rejected }: BoardHeaderProps) {
+export function BoardHeader({ title, now, ageSeconds, connected, simulated, rejected }: BoardHeaderProps) {
   const slow = !connected || ageSeconds > FRESHNESS.slowAfterSeconds;
   return (
     <header className="flex items-center gap-4">
-      <h1 className="text-2xl font-bold">{SITE_LABEL} Command Center</h1>
+      <h1 className="text-2xl font-bold">{title}</h1>
       {simulated ? (
         <span className="rounded border-2 border-live-accent px-2 py-0.5 text-lg font-bold text-live-accent">
           ข้อมูลจำลอง ห้ามใช้ดูแลผู้ป่วยจริง
