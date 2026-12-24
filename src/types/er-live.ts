@@ -95,8 +95,12 @@ export const encounterSchema = z.object({
   triageRecordedAt: event,
   doctorSeenAt: event,
   dispositionAt: event,
-  disposition: z.enum(["admit", "discharge", "refer"]).nullable().default(null),
+  disposition: z.enum(["admit", "observe", "discharge", "refer"]).nullable().default(null),
   destination: z.string().nullable().default(null),
+  /**
+   * When the patient physically left the ER. Moving to the observation unit
+   * counts as leaving (project decision, Dec 2026); the order to move does not.
+   */
   departedAt: event,
   orders: z.array(orderSchema).default([]),
   pathway: pathwaySchema.nullable().default(null),
@@ -136,6 +140,8 @@ export type SlaKey =
 
 export interface Stats24h {
   esi2: Tally;
+  /** ESI 2 visits in `esi2` that left the ER by moving to observation. */
+  esi2ToObservation: number;
   sla: Record<SlaKey, Tally>;
   pathways: Record<PathwayKind, { steps: Record<string, Tally>; bundle: Tally }>;
 }
@@ -156,4 +162,4 @@ export interface LiveSnapshot {
   stats: Stats24h;
 }
 
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;

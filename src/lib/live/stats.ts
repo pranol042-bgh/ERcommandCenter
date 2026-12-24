@@ -58,6 +58,7 @@ export function computeStats(
   });
   const stats: Stats24h = {
     esi2: empty(),
+    esi2ToObservation: 0,
     sla,
     pathways: {
       acs: pathwayTally("acs"),
@@ -70,6 +71,7 @@ export function computeStats(
     if (enc.esi === 2) {
       const stay = runClock(enc.arrivedAt, enc.departedAt, TARGETS.esi2Stay.minutes, at);
       add(stats.esi2, verdict(stay.status));
+      if (isClosed && enc.disposition === "observe") stats.esi2ToObservation += 1;
     }
     for (const { key, clock } of slaClocks(enc, at)) add(sla[key], verdict(clock.status));
 

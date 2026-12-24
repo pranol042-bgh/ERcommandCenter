@@ -35,7 +35,7 @@ interface Scripted {
   bed?: { at: At; id: string };
   doctor?: At;
   orders?: ScriptedOrder[];
-  disposition?: { at: At; kind: "admit" | "discharge" | "refer"; to?: string };
+  disposition?: { at: At; kind: "admit" | "observe" | "discharge" | "refer"; to?: string };
   departed?: At;
   pathway?: ScriptedPathway;
 }
@@ -209,6 +209,7 @@ const ACTIVE: Scripted[] = [
       { type: "lab", label: "Electrolyte", ordered: -70, done: -28 },
       { type: "ct", label: "CT brain", ordered: -66, done: 13 },
     ],
+    disposition: { at: 16, kind: "observe" }, departed: 26,
   },
   {
     id: "SIM-G1", hn: "680034415", name: "นายก้องภพ ชูใจ", sex: "M", age: 22,
@@ -398,6 +399,7 @@ function closedHistory(loopStart: number): EncounterInput[] {
       const triaged = arrived + took(4);
       const seen = triaged + doctor;
       const admitted = esi <= 2 || random() < 0.2;
+      const observed = esi === 2 && (!pathway || pathway === "head_injury") && i % 2 === 1;
       const orders: ScriptedOrder[] = [];
       if (esi <= 3) orders.push({ type: "lab", label: "Lab", ordered: seen + 4, done: seen + 4 + took(58) });
       if (random() < 0.5) orders.push({ type: "xray", label: "X-ray", ordered: seen + 5, done: seen + 5 + took(42) });
@@ -416,7 +418,7 @@ function closedHistory(loopStart: number): EncounterInput[] {
         orders,
         disposition: {
           at: Math.max(seen + 5, departed - took(admitted ? 58 : 15)),
-          kind: admitted ? "admit" : "discharge",
+          kind: observed ? "observe" : admitted ? "admit" : "discharge",
         },
         departed,
         pathway: closedPathway(pathway, arrived, triaged, departed, took),

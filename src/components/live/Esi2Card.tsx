@@ -28,7 +28,14 @@ function place(tiles: Tile[]): Placed[] {
     });
 }
 
-export function Esi2Card({ tiles, tally }: { tiles: Tile[]; tally: Tally }) {
+interface Props {
+  tiles: Tile[];
+  tally: Tally;
+  /** How many in the tally left by moving to observation. */
+  toObservation: number;
+}
+
+export function Esi2Card({ tiles, tally, toObservation }: Props) {
   const pct = percent(tally);
   const belowGoal = pct !== null && pct < ESI2_GOAL_PCT;
   const limit = TARGETS.esi2Stay.minutes;
@@ -47,7 +54,7 @@ export function Esi2Card({ tiles, tally }: { tiles: Tile[]; tally: Tally }) {
           </span>
         </div>
         <p className="text-sm leading-normal text-live-soft">
-          {tally.met}/{tally.total} ราย ใน 24 ชม. · เป้า ≥{ESI2_GOAL_PCT}%
+          {tally.met}/{tally.total} ใน 24 ชม. (ไป Obs {toObservation}) · เป้า ≥{ESI2_GOAL_PCT}%
         </p>
       </div>
 

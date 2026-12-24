@@ -27,6 +27,18 @@ describe("ESI 2 within 120 minutes", () => {
     assert.equal(percent(tally), 33);
   });
 
+  it("stops the clock when the patient reaches observation, not when the move is ordered", () => {
+    const ordered = { disposition: "observe" as const, dispositionAt: at(110) };
+    const waiting = toTile(esi2(ordered), ms(125));
+    assert.equal(waiting.esi2?.status, "overdue");
+    assert.equal(waiting.phase, "รอย้ายไป Obs");
+
+    const moved = [esi2({ ...ordered, departedAt: at(118) }), esi2({ ...ordered, departedAt: at(125) })];
+    const stats = computeStats([], moved, ms(300));
+    assert.deepEqual(stats.esi2, { met: 1, total: 2 });
+    assert.equal(stats.esi2ToObservation, 2);
+  });
+
   it("reports no percentage rather than 0% when there is nothing to judge", () => {
     assert.equal(percent({ met: 0, total: 0 }), null);
   });

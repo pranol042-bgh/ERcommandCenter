@@ -40,6 +40,26 @@ describe("LiveService", () => {
     assert.equal(snapshot.rejected, 1);
   });
 
+  it("takes a patient who moved to observation off the board but keeps them in the KPI", async () => {
+    const moved = { ...row, esi: 2, disposition: "observe", departedAt: at(100) };
+    const service = new LiveService(
+      source(async () => ({
+        observedAt: at(1500),
+        active: [
+          { ...row, id: "still here", arrivedAt: at(1490) },
+          { ...moved, id: "moved today" },
+          { ...moved, id: "moved over 24 h ago", departedAt: at(50) },
+        ],
+        closed: [],
+      })),
+      () => new Date(T0 + 1500 * 60_000)
+    );
+    const { encounters, stats } = await service.current();
+    assert.deepEqual(encounters.map((e) => e.id), ["still here"]);
+    assert.deepEqual(stats.esi2, { met: 1, total: 1 });
+    assert.equal(stats.esi2ToObservation, 1);
+  });
+
   it("keeps the last patients on failure, with their original data time", async () => {
     const errors = quiet();
     let fail = false;

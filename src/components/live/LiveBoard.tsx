@@ -40,7 +40,7 @@ export function LiveBoard({ initial }: { initial: LiveSnapshot }) {
       ) : null}
       <div className={`flex min-h-0 flex-1 flex-col gap-2.5 ${stale ? "opacity-40 grayscale" : ""}`}>
         <div className="grid grid-cols-[1fr_47rem] gap-2.5">
-          <Esi2Card tiles={board.esi2} tally={stats.esi2} />
+          <Esi2Card tiles={board.esi2} tally={stats.esi2} toObservation={stats.esi2ToObservation} />
           <CensusCard board={board} />
         </div>
 

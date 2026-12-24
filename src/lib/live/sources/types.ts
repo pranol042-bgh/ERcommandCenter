@@ -6,7 +6,10 @@ export interface LiveFeed {
   observedAt: string;
   /** Everyone in the ER now, from registration onward (not only after triage). */
   active: unknown[];
-  /** Visits that left the ER in the last 24 hours. */
+  /**
+   * Visits that left the ER in the last 24 hours, including to observation.
+   * Send each visit in one list only, or it is counted twice.
+   */
   closed: unknown[];
 }
 

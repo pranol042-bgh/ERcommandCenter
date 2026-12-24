@@ -74,6 +74,7 @@ function phaseOf(enc: ClinicalEncounter): { label: string; owner: Owner } {
     if (enc.disposition === "admit") {
       return { label: `รอขึ้น ${enc.destination ?? "หอผู้ป่วย"}`, owner: "หอผู้ป่วย" };
     }
+    if (enc.disposition === "observe") return { label: "รอย้ายไป Obs", owner: "พยาบาล" };
     if (enc.disposition === "refer") return { label: "รอส่งต่อ", owner: "พยาบาล" };
     return { label: "รอกลับบ้าน", owner: "พยาบาล" };
   }

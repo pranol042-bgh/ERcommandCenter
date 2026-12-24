@@ -38,6 +38,8 @@ function parseRows(rows: unknown[]): { valid: Encounter[]; rejected: number } {
  * One poller shared by every connected screen, so ten TVs cost iMed the same as
  * one. It runs only while somebody is watching.
  */
+const DAY_MS = 24 * 60 * 60_000;
+
 export class LiveService {
   private last: LiveSnapshot | null = null;
   private inflight: Promise<LiveSnapshot> | null = null;
@@ -109,13 +111,17 @@ export class LiveService {
       ]);
       const active = parseRows(feed.active);
       const closed = parseRows(feed.closed);
+      // A visit can stay open in the HIS after the patient moved to observation.
+      const present = active.valid.filter((e) => !e.departedAt);
+      const dayAgo = now.getTime() - DAY_MS;
+      const left = active.valid.filter((e) => e.departedAt && Date.parse(e.departedAt) >= dayAgo);
       return {
         version: SNAPSHOT_VERSION,
         generatedAt: this.clock().toISOString(),
         source: { simulated: source.simulated, status: "ok", observedAt: feed.observedAt },
         rejected: active.rejected,
-        encounters: active.valid.map(toBoardEncounter),
-        stats: computeStats(active.valid, closed.valid, now.getTime()),
+        encounters: present.map(toBoardEncounter),
+        stats: computeStats(present, [...left, ...closed.valid], now.getTime()),
       };
     } catch (error) {
       console.error("[er-live] source failed:", error instanceof Error ? error.message : error);

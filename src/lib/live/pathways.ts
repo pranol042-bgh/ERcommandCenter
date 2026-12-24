@@ -93,7 +93,7 @@ function acsSteps(enc: ClinicalEncounter, p: AcsPathway, now: number): StepResul
   return [
     {
       key: "ecg",
-      action: "ทำและอ่าน EKG 12 lead",
+      action: "ทำและอ่าน EKG",
       owner: "พยาบาล",
       clock: runClock(enc.arrivedAt, p.ecgAt, TARGETS.acsEcg.minutes, now),
     },
