@@ -13,7 +13,13 @@
 
 แก้ได้ที่ `src/config/er-live.config.ts` ไฟล์เดียว จอจะเปลี่ยนเป็นเหลืองเมื่อใช้เวลาไป 75% และแดงเมื่อเกิน
 
-แหล่งอ้างอิงตรวจจากข้อความที่ระบบค้นหาดึงมาจากเว็บต้นทาง **ยังไม่ได้เปิดอ่านเอกสารฉบับเต็ม** ให้แพทย์เทียบกับฉบับเต็มก่อนใช้
+ระดับการตรวจแหล่งอ้างอิง (ธ.ค. 2569) แพทย์ต้องยืนยันก่อนใช้จริงทุกแถว:
+
+| แหล่ง | ตรวจจาก |
+|---|---|
+| NICE NG232, CPG สมองบาดเจ็บของไทย 2562 | เปิดอ่านเอกสารต้นฉบับแล้ว |
+| SSC 2026 (ATB, สารน้ำ) | [ตารางเทียบ 2026 กับ 2021](https://doi.org/10.4266/acc.004550) ในบทบรรณาธิการ Acute Crit Care ไม่ใช่ตัว guideline ฉบับเต็ม |
+| ACC/AHA 2025, Hour-1 Bundle, ACS ไทย 2563, ER คุณภาพ, MOPH ED Triage | ข้อความที่ระบบค้นหาดึงมา **ยังไม่ได้อ่านฉบับเต็ม** |
 
 ### หัวใจขาดเลือด (ACS)
 
@@ -36,14 +42,14 @@
 |---|---|---|
 | Lactate | 60 | [SSC Hour-1 Bundle](https://sccm.org/SCCM/media/SCCM/PDFs/Surviving-Sepsis-Campaign-Hour-1-Bundle.pdf) |
 | H/C **ก่อน** ATB | 60 | Hour-1 Bundle เจาะหลัง ATB ถือว่าไม่ผ่านแม้ทันเวลา |
-| ATB: shock หรือ probable | 60 | [SSC 2026](https://sccm.org/survivingsepsiscampaign/guidelines-and-resources/surviving-sepsis-campaign-adult-guidelines) ระบุ 1 ชม. สำหรับ shock ส่วน probable ที่ไม่ shock ใช้ 1 ชม. ตามแนว 2021 |
+| ATB: shock หรือ probable | 60 | [SSC 2026](https://sccm.org/survivingsepsiscampaign/guidelines-and-resources/surviving-sepsis-campaign-adult-guidelines) ระบุภายใน 1 ชม. ทั้งสองกลุ่ม รวมคนที่แค่สงสัยว่า shock (ให้บันทึกเป็น `shock`) |
 | ATB: possible และไม่ shock | 180 | SSC 2026 |
 | สารน้ำ 30 mL/kg | 180 | SSC 2026 ใช้เมื่อ shock, BP ต่ำ หรือ lactate ≥4 และแพทย์สั่งงดได้ |
 | Lactate ซ้ำ (ถ้าครั้งแรก >2) | 120 `*` | bundle ให้เจาะซ้ำ เวลาเป็นค่าเริ่มต้น |
 
 ### บาดเจ็บศีรษะ
 
-อ้างอิง [NICE NG232 (2023)](https://www.nice.org.uk/guidance/ng232/chapter/recommendations) ส่วน [CPG สมองบาดเจ็บของไทย 2562](https://w1.med.cmu.ac.th/neurosurgery/files/2019/12/GPG-final-2562-compressed.pdf) ยังเปิดอ่านไม่ได้ **ต้องเทียบก่อนใช้**
+เวลามาจาก [NICE NG232 (2023)](https://www.nice.org.uk/guidance/ng232/chapter/recommendations) เพราะ [CPG สมองบาดเจ็บของไทย 2562](https://w1.med.cmu.ac.th/neurosurgery/files/2019/12/GPG-final-2562-compressed.pdf) ไม่ได้กำหนดเป็นนาทีว่าต้องทำ CT หรือปรึกษาศัลย์ประสาทภายในเท่าไร ส่วนรอบ GCS ซ้ำเมื่อ GCS 15 สองฉบับตรงกัน
 
 | ขั้นตอน | เป้า (นาที) | เริ่มนับจาก |
 |---|---|---|
@@ -55,6 +61,11 @@
 | ปรึกษาศัลย์ประสาท (CT ผิดปกติ) | 30 `*` | ผลอ่าน CT |
 
 จอไม่ได้ตัดสินว่าใครต้องทำ CT ใช้ระดับที่แพทย์บันทึกใน `ctUrgency`
+
+**สองเรื่องที่แพทย์ต้องตัดสิน เพราะ CPG ไทยไม่ตรงกับ NICE หรือชนกับ KPI:**
+
+1. **ใครต้องรีบทำ CT**: อายุ ≥65 ที่มี LOC/amnesia และคนที่ใช้ anticoagulant ไทยจัดเป็น high risk ควรทำ CT ทุกราย แต่ NICE ให้เวลาถึง 8 ชม. (กลุ่ม anticoagulant ที่ไม่มีข้อบ่งชี้อื่น NICE ให้แค่ "พิจารณา") ต้องเลือกว่าสองกลุ่มนี้จะบันทึกเป็น `within_1h` หรือ `within_8h`
+2. **สังเกตอาการกับ KPI 120 นาที**: กลุ่ม moderate risk ไทยให้สังเกตอาการอย่างน้อย 6 ชม. หรือทำ CT และแม้ CT ปกติก็ให้กลับบ้านได้เมื่อสังเกตครบ 6 ชม. (ตามดุลยพินิจแพทย์) ถ้าเป็น ESI 2 จะออกใน 120 นาทีได้ก็ต่อเมื่อย้ายไปห้องสังเกตอาการ ต้องตกลงว่าย้ายแล้วนับว่าออกจาก ER หรือไม่
 
 ### SLA และ KPI
 

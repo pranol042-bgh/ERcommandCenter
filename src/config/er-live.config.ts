@@ -98,7 +98,7 @@ export const LONG_STAY_MINUTES = 240;
 /** Triage charted this long after it happened is flagged as a late entry. */
 export const LATE_ENTRY_MINUTES = 10;
 
-/** NICE NG232 neurological observation schedule. */
+/** NICE NG232 observation schedule. The Thai TBI CPG 2562 matches it at GCS 15. */
 export const NEURO_OBS = {
   belowFifteenEvery: 30,
   atFifteen: [
