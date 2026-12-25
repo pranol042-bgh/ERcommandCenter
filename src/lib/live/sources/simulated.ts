@@ -32,6 +32,7 @@ interface Scripted {
   triageSaved?: At;
   esi: Esi;
   retriage?: { at: At; esi: Esi };
+  /** Left out where the demo wants the charge nurse to be asked for the bed. */
   bed?: { at: At; id: string };
   doctor?: At;
   orders?: ScriptedOrder[];
@@ -231,7 +232,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-W1", hn: "670045583", name: "นางวันดี เจริญสุข", sex: "F", age: 67,
     complaint: "ลงทะเบียนแล้ว", arrived: -5, triaged: 3, esi: 2,
-    bed: { at: 5, id: "Y9" }, doctor: 11,
+    doctor: 11,
     pathway: {
       kind: "sepsis", from: 12, likelihood: "probable", lactate: 25, lactateValue: 3.1, culture: 27,
     },
@@ -248,12 +249,12 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-W4", hn: "560010237", name: "นายสำราญ ยิ่งยง", sex: "M", age: 60,
     complaint: "เวียนศีรษะ อาเจียน", arrived: -31, triaged: -27, esi: 3,
-    bed: { at: 8, id: "G4" }, doctor: 9,
+    doctor: 9,
   },
   {
     id: "SIM-N1", hn: "610092264", name: "นายชาญชัย บัวงาม", sex: "M", age: 52,
     complaint: "ลงทะเบียนแล้ว", arrived: 14, triaged: 17, esi: 1,
-    bed: { at: 18, id: "R1" }, doctor: 19,
+    doctor: 19,
     pathway: { kind: "acs", variant: "stemi", ecg: 21, aspirin: 24, cath: 29 },
   },
   {
@@ -322,19 +323,18 @@ function scriptedPathway(s: Scripted, t: Timeline): EncounterInput["pathway"] {
   }
 }
 
-function toEncounter(s: Scripted, t: Timeline): EncounterInput {
+function toEncounter(s: Scripted, t: Timeline, idSuffix = ""): EncounterInput {
   const triaged = t.has(s.triaged);
   const retriaged = s.retriage && t.has(s.retriage.at) ? s.retriage : null;
   const disposed = s.disposition && t.has(s.disposition.at) ? s.disposition : null;
   return {
-    id: s.id,
+    id: s.id + idSuffix,
     temporary: s.temporary,
     hn: s.hn ?? null,
     name: s.name ?? null,
     sex: s.sex ?? null,
     age: s.age ?? null,
     complaint: s.complaint,
-    bed: s.bed && t.has(s.bed.at) ? s.bed.id : null,
     esi: triaged ? (retriaged?.esi ?? s.esi) : null,
     previousEsi: retriaged ? s.esi : null,
     arrivedAt: t.iso(s.arrived),
@@ -472,18 +472,26 @@ function closedPathway(
 }
 
 export function simulatedFeed(now: Date): LiveFeed {
-  const loopStart = Math.floor(now.getTime() / (LOOP_MINUTES * MINUTE)) * LOOP_MINUTES * MINUTE;
+  const loop = Math.floor(now.getTime() / (LOOP_MINUTES * MINUTE));
+  const loopStart = loop * LOOP_MINUTES * MINUTE;
   const elapsed = (now.getTime() - loopStart) / MINUTE;
   const t = timeline(loopStart, elapsed);
+  // New visit ids every loop, so what was recorded on the last one does not carry
+  // over. The slash is deliberate: real visit numbers may contain one.
+  const suffix = `/${loop}`;
   const present = ACTIVE.filter((s) => t.has(s.arrived));
   const left = (s: Scripted) => t.has(s.departed);
+  const inEr = present.filter((s) => !left(s));
   return {
     observedAt: now.toISOString(),
-    active: present.filter((s) => !left(s)).map((s) => toEncounter(s, t)),
+    active: inEr.map((s) => toEncounter(s, t, suffix)),
     closed: [
       ...closedHistory(loopStart),
-      ...present.filter(left).map((s) => toEncounter(s, t)),
+      ...present.filter(left).map((s) => toEncounter(s, t, suffix)),
     ],
+    demoBeds: Object.fromEntries(
+      inEr.flatMap((s) => (s.bed && t.has(s.bed.at) ? [[s.id + suffix, s.bed.id]] : []))
+    ),
   };
 }
 

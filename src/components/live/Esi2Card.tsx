@@ -1,6 +1,6 @@
 import { ESI2_GOAL_PCT, TARGETS } from "@/config/er-live.config";
 import type { Tile } from "@/lib/live/board";
-import { stay } from "@/lib/live/format";
+import { bedLabel, stay } from "@/lib/live/format";
 import { percent } from "@/lib/live/stats";
 import type { Tally } from "@/types/er-live";
 
@@ -94,7 +94,7 @@ export function Esi2Card({ tiles, tally, toObservation }: Props) {
               }`}
               style={{ left: `${left}%`, top: `${lane * 1.35}rem` }}
             >
-              {tile.bed ?? "รอ"}
+              {bedLabel(tile)}
               <span className="ml-1 text-sm font-semibold tabular-nums">{stay(tile.stayMinutes)}</span>
             </span>
           ))}

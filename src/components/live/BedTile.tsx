@@ -61,8 +61,12 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
         {tile.previousEsi ? <Flag>เดิม ESI {tile.previousEsi}</Flag> : null}
         {tile.lateEntryMinutes ? <Flag>คัดกรองลงช้า {tile.lateEntryMinutes} น.</Flag> : null}
         {tile.gcsDrop ? (
-          <span className="shrink-0 rounded bg-live-over px-1.5 text-sm font-bold text-white">
-            GCS ลด {tile.gcsDrop.from}→{tile.gcsDrop.to}
+          <span
+            className={`shrink-0 rounded px-1.5 text-sm font-bold ${
+              tile.gcsDrop.ackedAt ? "border border-live-missed text-live-missed" : "bg-live-over text-white"
+            }`}
+          >
+            {tile.gcsDrop.ackedAt ? "✓ " : ""}GCS ลด {tile.gcsDrop.from}→{tile.gcsDrop.to}
           </span>
         ) : null}
         <PatientLine tile={tile} />
@@ -74,9 +78,14 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
       <div className="flex h-8 min-w-0 items-center justify-between gap-2 text-base text-live-soft">
         {top ? (
           <>
-            <span className="truncate">{top.owner}</span>
+            <span className="truncate">
+              {top.ackedAt ? "✓ ตามแล้ว · " : ""}
+              {tile.plan ? `→ ${tile.plan.text}` : top.owner}
+            </span>
             <TimeChip clock={top.clock} extra={tile.tasks.length - 1} />
           </>
+        ) : tile.plan ? (
+          <span className="truncate">→ {tile.plan.text}</span>
         ) : tile.next ? (
           <>
             <span className="truncate">ถัดไป {tile.next.action}</span>

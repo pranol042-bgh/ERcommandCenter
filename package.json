@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "validate:fixture": "tsx scripts/validate-fixture.ts",
-    "test": "tsx --test src/lib/live/__tests__/*.test.ts"
+    "test": "tsx --test src/lib/live/__tests__/*.test.ts src/lib/incharge/__tests__/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

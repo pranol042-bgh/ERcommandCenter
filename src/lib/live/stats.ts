@@ -1,10 +1,9 @@
 import { NEURO_OBS, TARGETS } from "@/config/er-live.config";
-import type { PathwayKind, SlaKey, Stats24h, Tally } from "@/types/er-live";
+import type { ClinicalEncounter, PathwayKind, SlaKey, Stats24h, Tally } from "@/types/er-live";
 import { runClock, verdict } from "./clock";
 import {
   evaluatePathway,
   PATHWAY_COLUMNS,
-  type ClinicalEncounter,
   type StepResult,
 } from "./pathways";
 import { slaClocks } from "./sla";

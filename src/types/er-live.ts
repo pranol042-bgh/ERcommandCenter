@@ -3,6 +3,7 @@
 // and percentage is derived in src/lib/live so that there is a single set of rules.
 
 import { z } from "zod";
+import type { CaseOps } from "./er-ops";
 
 const instant = z.iso.datetime({ offset: true });
 const event = instant.nullable().default(null);
@@ -85,7 +86,6 @@ export const encounterSchema = z.object({
   sex: z.enum(["M", "F"]).nullable().default(null),
   age: z.number().int().nonnegative().nullable().default(null),
   complaint: z.string().default(""),
-  bed: z.string().nullable().default(null),
   esi: esiSchema.nullable().default(null),
   /** ESI before the latest re-triage, when it changed. */
   previousEsi: esiSchema.nullable().default(null),
@@ -117,11 +117,22 @@ export type PathwayKind = Pathway["kind"];
 export type Encounter = z.infer<typeof encounterSchema>;
 export type EncounterInput = z.input<typeof encounterSchema>;
 
+/** The parts of an encounter the clinical rules read. */
+export type ClinicalEncounter = Omit<Encounter, "name" | "hn">;
+
 /** What the browser receives: identity is already masked on the server. */
-export type BoardEncounter = Omit<Encounter, "name" | "hn"> & {
+export type BoardEncounter = ClinicalEncounter & {
   displayName: string;
   hnTail: string | null;
+  /** Bed, plan and acknowledgements, recorded in this system. */
+  ops: CaseOps;
 };
+
+/** An ESI 2 visit that missed the stay target, with the times that explain where it went. */
+export type LateStay = Pick<
+  BoardEncounter,
+  "id" | "displayName" | "disposition" | "arrivedAt" | "doctorSeenAt" | "dispositionAt" | "departedAt"
+>;
 
 export interface Tally {
   met: number;
@@ -159,7 +170,11 @@ export interface LiveSnapshot {
   /** Source rows that failed validation and therefore are NOT on the board. */
   rejected: number;
   encounters: BoardEncounter[];
+  /** Marked by the charge nurse as gone while iMed still has the visit open. */
+  awaitingClosure: BoardEncounter[];
+  /** ESI 2 misses behind the 24-hour percentage, latest arrival first. */
+  esi2Late: LateStay[];
   stats: Stats24h;
 }
 
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;

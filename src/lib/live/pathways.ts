@@ -1,15 +1,12 @@
 import { NEURO_OBS, TARGETS, type Target } from "@/config/er-live.config";
 import type {
   AcsPathway,
-  BoardEncounter,
+  ClinicalEncounter,
   HeadInjuryPathway,
   PathwayKind,
   SepsisPathway,
 } from "@/types/er-live";
 import { MINUTE, runClock, type Clock } from "./clock";
-
-/** The parts of an encounter the clinical rules read. */
-export type ClinicalEncounter = Omit<BoardEncounter, "displayName" | "hnTail">;
 
 export type Owner =
   | "พยาบาล"

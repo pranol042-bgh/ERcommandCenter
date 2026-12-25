@@ -42,6 +42,11 @@ export function countdown(clock: Clock): string {
   return `เหลือ ${Math.ceil(clock.remainingMinutes)}`;
 }
 
+/** Short enough for a bed column. "?" = nobody has said where the patient is. */
+export function bedLabel({ bed, unplaced }: { bed: string | null; unplaced: boolean }): string {
+  return bed ?? (unplaced ? "?" : "รอ");
+}
+
 export function ago(seconds: number): string {
   if (seconds < 60) return `${Math.max(0, Math.floor(seconds))} วินาทีที่แล้ว`;
   return `${Math.floor(seconds / 60)} นาทีที่แล้ว`;

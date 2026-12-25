@@ -1,10 +1,12 @@
 import { DOCTOR_TARGETS, TARGETS } from "@/config/er-live.config";
-import type { Order, OrderType, SlaKey } from "@/types/er-live";
+import type { ClinicalEncounter, Order, OrderType, SlaKey } from "@/types/er-live";
 import { runClock, type Clock } from "./clock";
-import type { ClinicalEncounter, Owner } from "./pathways";
+import type { Owner } from "./pathways";
 
 export interface SlaClock {
   key: SlaKey;
+  /** Unique within the patient, unlike `key`: there can be several lab orders. */
+  id: string;
   action: string;
   owner: Owner;
   clock: Clock;
@@ -41,6 +43,7 @@ function orderClock(order: Order, now: number): Omit<SlaClock, "coveredByPathway
   const rule = ORDER_RULES[order.type];
   return {
     key: order.type,
+    id: `order:${order.id}`,
     action: `${rule.verb} ${order.label}`,
     owner: rule.owner,
     clock: runClock(order.orderedAt, order.completedAt, rule.minutes, now),
@@ -51,6 +54,7 @@ export function slaClocks(enc: ClinicalEncounter, now: number): SlaClock[] {
   const clocks: SlaClock[] = [
     {
       key: "triage",
+      id: "triage",
       action: "คัดกรอง",
       owner: "พยาบาล",
       clock: runClock(enc.arrivedAt, enc.triagedAt, TARGETS.triage.minutes, now),
@@ -61,6 +65,7 @@ export function slaClocks(enc: ClinicalEncounter, now: number): SlaClock[] {
   if (enc.triagedAt && enc.esi) {
     clocks.push({
       key: "doctor",
+      id: "doctor",
       action: "แพทย์ตรวจ",
       owner: "แพทย์",
       clock: runClock(enc.triagedAt, enc.doctorSeenAt, DOCTOR_TARGETS[enc.esi].minutes, now),
@@ -77,6 +82,7 @@ export function slaClocks(enc: ClinicalEncounter, now: number): SlaClock[] {
   if (enc.pathway?.kind === "acs" && !enc.orders.some((o) => o.type === "ecg")) {
     clocks.push({
       key: "ecg",
+      id: "ecg",
       action: "ทำ EKG",
       owner: "พยาบาล",
       clock: runClock(enc.arrivedAt, enc.pathway.ecgAt, TARGETS.acsEcg.minutes, now),
@@ -87,6 +93,7 @@ export function slaClocks(enc: ClinicalEncounter, now: number): SlaClock[] {
   if (enc.disposition === "admit" && enc.dispositionAt) {
     clocks.push({
       key: "boarding",
+      id: "boarding",
       action: enc.destination ? `ย้ายขึ้น ${enc.destination}` : "ย้ายขึ้นหอผู้ป่วย",
       owner: "หอผู้ป่วย",
       clock: runClock(enc.dispositionAt, enc.departedAt, TARGETS.boarding.minutes, now),

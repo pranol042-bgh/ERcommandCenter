@@ -11,6 +11,11 @@ export interface LiveFeed {
    * Send each visit in one list only, or it is counted twice.
    */
   closed: unknown[];
+  /**
+   * Demo only: beds as if a charge nurse had already recorded them, by visit id.
+   * iMed has no beds for the ER, so a real source never sets this.
+   */
+  demoBeds?: Record<string, string>;
 }
 
 export interface LiveSource {

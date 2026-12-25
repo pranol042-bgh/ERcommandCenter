@@ -1,14 +1,17 @@
 # BPK ER Command Center
 
-Two screens in one app:
+Three screens in one app:
 
 | Path | For | Data |
 |---|---|---|
-| `/er/live` | Charge nurse, on a wall TV | Real time, one screen, every bed. **Simulated patients** until iMed is connected |
+| `/er/live` | The whole team, on a wall TV | Real time, one screen, every bed, view only. **Simulated patients** until iMed is connected |
+| `/er/incharge` | Charge nurse, on a PC or tablet | The same data, clickable: what is behind each number, bed mapping and case management |
 | `/er` | ER head, morning review | Yesterday's report |
 
 **The live board has its own guide: [`docs/live-board.md`](docs/live-board.md)**
-(iMed fields needed, clinical time targets to confirm, TV setup). The rest of
+(iMed fields needed, clinical time targets to confirm, TV setup), and so does the
+charge nurse's page: [`docs/incharge.md`](docs/incharge.md) (bed mapping, PIN and
+storage setup, limits). iMed is only ever read, never written to. The rest of
 this file is about the morning report at `/er`.
 
 ## Morning report

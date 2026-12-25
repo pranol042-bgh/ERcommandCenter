@@ -1,10 +1,16 @@
+import { BED_ROWS, TARGETS } from "@/config/er-live.config";
+import { createOpsStore, OpsStore } from "@/lib/incharge/ops-store";
 import {
   encounterSchema,
   SNAPSHOT_VERSION,
+  type BoardEncounter,
   type Encounter,
+  type LateStay,
   type LiveSnapshot,
 } from "@/types/er-live";
-import { toBoardEncounter } from "./privacy";
+import type { CaseCommand, CaseDetail, CaseEvent, CommandResult, Placement } from "@/types/er-ops";
+import { runClock, verdict } from "./clock";
+import { maskName, toBoardEncounter } from "./privacy";
 import { getLiveSource } from "./sources";
 import type { LiveSource } from "./sources/types";
 import { computeStats } from "./stats";
@@ -12,6 +18,18 @@ import { computeStats } from "./stats";
 const POLL_MS = 10_000;
 const FETCH_TIMEOUT_MS = 8_000;
 const DAY_MS = 24 * 60 * 60_000;
+const BED_IDS = new Set(BED_ROWS.flat());
+const NO_STORE = new OpsStore(null);
+
+/** The last good answer from the source, already validated. */
+interface Feed {
+  simulated: boolean;
+  observedAt: string;
+  active: Encounter[];
+  closed: Encounter[];
+  rejected: number;
+  demoBeds?: Record<string, string>;
+}
 
 interface Listener {
   onSnapshot(snapshot: LiveSnapshot): void;
@@ -40,6 +58,10 @@ function parseRows(rows: unknown[]): { valid: Encounter[]; rejected: number } {
  * one. It runs only while somebody is watching.
  */
 export class LiveService {
+  private feed: Feed | null = null;
+  private failing = false;
+  private polledAt = -Infinity;
+  private store: OpsStore | null = null;
   private last: LiveSnapshot | null = null;
   private inflight: Promise<LiveSnapshot> | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -48,12 +70,13 @@ export class LiveService {
 
   constructor(
     private readonly source: () => LiveSource = getLiveSource,
-    private readonly clock: () => Date = () => new Date()
+    private readonly clock: () => Date = () => new Date(),
+    private readonly createStore: (simulated: boolean) => OpsStore = createOpsStore
   ) {}
 
   async current(): Promise<LiveSnapshot> {
-    const age = this.last ? this.clock().getTime() - Date.parse(this.last.generatedAt) : Infinity;
-    return this.last && age < POLL_MS ? this.last : this.refresh();
+    const fresh = this.clock().getTime() - this.polledAt < POLL_MS;
+    return this.last && fresh ? this.last : this.refresh();
   }
 
   subscribe(listener: Listener): () => void {
@@ -80,20 +103,108 @@ export class LiveService {
   }
 
   refresh(): Promise<LiveSnapshot> {
-    this.inflight ??= this.load().finally(() => {
+    this.inflight ??= this.poll().finally(() => {
       this.inflight = null;
     });
     return this.inflight;
   }
 
-  private async load(): Promise<LiveSnapshot> {
-    const snapshot = await this.read();
+  /** Identity and history of a patient who is in the ER now; null otherwise. */
+  async caseDetail(caseId: string): Promise<CaseDetail | null> {
+    await this.current();
+    const encounter = this.inEr().find((e) => e.id === caseId);
+    if (!encounter) return null;
+    return {
+      name: encounter.name,
+      hn: encounter.hn,
+      history: this.ops.get(caseId).history.map(({ at, by, op }) => ({ at, by, op })),
+    };
+  }
+
+  /** Records a charge nurse's action and shows it on every screen at once. */
+  async command(caseId: string, command: CaseCommand, by: string): Promise<CommandResult> {
+    await this.current();
+    const inEr = this.inEr();
+    if (!inEr.some((e) => e.id === caseId)) return { ok: false, reason: "gone" };
+
+    const at = this.clock().toISOString();
+    const events: CaseEvent[] = [];
+    if (command.type === "place") {
+      const { placement, occupant: seen } = command;
+      if (placement.kind === "bed") {
+        if (!BED_IDS.has(placement.bed)) return { ok: false, reason: "unknown_bed" };
+        const occupant = inEr.find((e) => {
+          const theirs = this.placementOf(e.id);
+          return e.id !== caseId && theirs.kind === "bed" && theirs.bed === placement.bed;
+        });
+        if (occupant) {
+          // Somebody else may have changed the bed since the nurse looked at it.
+          if (seen?.id !== occupant.id) {
+            const { id, name } = occupant;
+            return { ok: false, reason: "occupied", occupant: { id, displayName: maskName(name) } };
+          }
+          const own = this.placementOf(caseId);
+          const next: Placement =
+            seen.then === "swap" && own.kind === "bed"
+              ? own
+              : { kind: seen.then === "left" ? "left" : "none" };
+          events.push({ at, by, caseId: occupant.id, op: { type: "place", placement: next } });
+        }
+      }
+      events.push({ at, by, caseId, op: { type: "place", placement } });
+    } else {
+      events.push({ at, by, caseId, op: command });
+    }
+
+    this.openStore().append(events);
+    this.publish();
+    return { ok: true };
+  }
+
+  /** Throws while the log cannot be read, so that nothing is recorded on top of it. */
+  private openStore(): OpsStore {
+    return (this.store ??= this.createStore(this.source().simulated));
+  }
+
+  /** For display: without the log everyone shows as "bed unknown", but still shows. */
+  private get ops(): Pick<OpsStore, "get"> {
+    try {
+      return this.openStore();
+    } catch (error) {
+      console.error("[er-incharge] cannot read the log:", error instanceof Error ? error.message : error);
+      return NO_STORE;
+    }
+  }
+
+  private inEr(): Encounter[] {
+    return this.feed?.active.filter((e) => !e.departedAt) ?? [];
+  }
+
+  private placementOf(caseId: string): Placement {
+    const recorded = this.ops.get(caseId).placement;
+    if (recorded) return recorded;
+    const demoBed = this.feed?.demoBeds?.[caseId];
+    // The demo script must not push a patient into a bed somebody really chose.
+    const taken = this.inEr().some((e) => {
+      const theirs = this.ops.get(e.id).placement;
+      return theirs?.kind === "bed" && theirs.bed === demoBed;
+    });
+    return demoBed && !taken ? { kind: "bed", bed: demoBed } : { kind: "none" };
+  }
+
+  private toBoard(encounter: Encounter): BoardEncounter {
+    const { plan, acks } = this.ops.get(encounter.id);
+    return toBoardEncounter(encounter, { placement: this.placementOf(encounter.id), plan, acks });
+  }
+
+  private publish(): LiveSnapshot {
+    const snapshot = this.compose();
     this.last = snapshot;
     for (const listener of [...this.listeners]) listener.onSnapshot(snapshot);
     return snapshot;
   }
 
-  private async read(): Promise<LiveSnapshot> {
+  private async poll(): Promise<LiveSnapshot> {
     const now = this.clock();
     const abort = new AbortController();
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -109,40 +220,98 @@ export class LiveService {
         }),
       ]);
       const active = parseRows(feed.active);
-      const closed = parseRows(feed.closed);
-      // A visit can stay open in the HIS after the patient moved to observation.
-      const present = active.valid.filter((e) => !e.departedAt);
-      const dayAgo = now.getTime() - DAY_MS;
-      const left = active.valid.filter((e) => e.departedAt && Date.parse(e.departedAt) >= dayAgo);
-      return {
-        version: SNAPSHOT_VERSION,
-        generatedAt: this.clock().toISOString(),
-        source: { simulated: source.simulated, status: "ok", observedAt: feed.observedAt },
+      this.feed = {
+        simulated: source.simulated,
+        observedAt: feed.observedAt,
+        active: active.valid,
+        closed: parseRows(feed.closed).valid,
         rejected: active.rejected,
-        encounters: present.map(toBoardEncounter),
-        stats: computeStats(present, [...left, ...closed.valid], now.getTime()),
+        demoBeds: feed.demoBeds,
       };
+      this.failing = false;
     } catch (error) {
       console.error("[er-live] source failed:", error instanceof Error ? error.message : error);
       // Keep the last good patients on screen; observedAt stays old, so the
       // board itself shows how stale they are.
-      const last = this.last;
-      return {
-        version: SNAPSHOT_VERSION,
-        generatedAt: this.clock().toISOString(),
-        source: {
-          simulated: last?.source.simulated ?? false,
-          status: "error",
-          observedAt: last?.source.observedAt ?? null,
-        },
-        rejected: last?.rejected ?? 0,
-        encounters: last?.encounters ?? [],
-        stats: last?.stats ?? computeStats([], [], now.getTime()),
-      };
+      this.failing = true;
     } finally {
       clearTimeout(timeout);
+      this.polledAt = this.clock().getTime();
     }
+    return this.publish();
   }
+
+  private compose(): LiveSnapshot {
+    const now = this.clock().getTime();
+    const header = { version: SNAPSHOT_VERSION, generatedAt: new Date(now).toISOString() };
+    if (!this.feed) {
+      return {
+        ...header,
+        source: { simulated: false, status: "error", observedAt: null },
+        rejected: 0,
+        encounters: [],
+        awaitingClosure: [],
+        esi2Late: [],
+        stats: computeStats([], [], now),
+      };
+    }
+
+    const { feed } = this;
+    const present: Encounter[] = [];
+    const awaitingClosure: Encounter[] = [];
+    // Until iMed closes the visit, use the time the charge nurse gave. iMed's
+    // own time replaces it as soon as there is one.
+    const left: Encounter[] = [];
+    for (const encounter of feed.active) {
+      const { placedAt } = this.ops.get(encounter.id);
+      if (encounter.departedAt) {
+        // A visit can stay open in the HIS after the patient moved to observation.
+        left.push(encounter);
+      } else if (this.placementOf(encounter.id).kind === "left" && placedAt) {
+        awaitingClosure.push(encounter);
+        left.push({ ...encounter, departedAt: placedAt });
+      } else {
+        present.push(encounter);
+      }
+    }
+    const closed = [
+      ...left.filter((e) => e.departedAt && now - Date.parse(e.departedAt) <= DAY_MS),
+      ...feed.closed,
+    ];
+
+    return {
+      ...header,
+      source: {
+        simulated: feed.simulated,
+        status: this.failing ? "error" : "ok",
+        observedAt: feed.observedAt,
+      },
+      rejected: feed.rejected,
+      encounters: present.map((e) => this.toBoard(e)),
+      awaitingClosure: awaitingClosure.map((e) => this.toBoard(e)),
+      esi2Late: lateStays([...present, ...closed], now),
+      stats: computeStats(present, closed, now),
+    };
+  }
+}
+
+function lateStays(encounters: readonly Encounter[], now: number): LateStay[] {
+  return encounters
+    .filter(
+      (e) =>
+        e.esi === 2 &&
+        verdict(runClock(e.arrivedAt, e.departedAt, TARGETS.esi2Stay.minutes, now).status) === false
+    )
+    .sort((a, b) => Date.parse(b.arrivedAt) - Date.parse(a.arrivedAt))
+    .map(({ id, name, disposition, arrivedAt, doctorSeenAt, dispositionAt, departedAt }) => ({
+      id,
+      displayName: maskName(name),
+      disposition,
+      arrivedAt,
+      doctorSeenAt,
+      dispositionAt,
+      departedAt,
+    }));
 }
 
 // Survives dev-server module reloads, which would otherwise leak pollers.

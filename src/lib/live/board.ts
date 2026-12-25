@@ -8,24 +8,35 @@ import {
   LONG_STAY_MINUTES,
   TARGETS,
 } from "@/config/er-live.config";
-import type { BoardEncounter, Esi, PathwayKind, SlaKey } from "@/types/er-live";
+import type { BoardEncounter, ClinicalEncounter, Esi, PathwayKind, SlaKey } from "@/types/er-live";
+import type { CaseOps } from "@/types/er-ops";
 import { MINUTE, needsAttention, runClock, type Clock } from "./clock";
-import { evaluatePathway, gcsDrop, type ClinicalEncounter, type Owner, type StepResult } from "./pathways";
+import { evaluatePathway, gcsDrop, type Owner, type StepResult } from "./pathways";
 import { slaClocks, type SlaClock } from "./sla";
 
 /** 1 = time-critical care, 2 = the ESI 2 stay KPI, 3 = service levels. */
 type Rank = 1 | 2 | 3;
 
 export interface Task {
+  /**
+   * Includes the due time, so acknowledging one GCS round or one deadline never
+   * silences the next.
+   */
+  key: string;
   action: string;
   owner: Owner;
   clock: Clock;
   rank: Rank;
+  /** When somebody took it on. The clock keeps running regardless. */
+  ackedAt: string | null;
 }
 
 export interface Tile {
   id: string;
   bed: string | null;
+  /** Nobody has said yet whether this patient is on a bed. */
+  unplaced: boolean;
+  plan: CaseOps["plan"];
   temporary: boolean;
   displayName: string;
   hnTail: string | null;
@@ -43,7 +54,7 @@ export interface Tile {
   tasks: Task[];
   /** What comes next when nothing is urgent: guideline care first, then nearest due. */
   next: Task | null;
-  gcsDrop: { from: number; to: number } | null;
+  gcsDrop: { from: number; to: number; key: string; ackedAt: string | null } | null;
   /** Minutes between triage happening and being saved, when notably late. */
   lateEntryMinutes: number | null;
 }
@@ -55,6 +66,8 @@ export interface SlaLive {
 }
 
 export interface Board {
+  /** Everyone in the ER, most urgent first. */
+  tiles: Tile[];
   beds: { id: string; occupants: Tile[] }[][];
   bedCount: number;
   occupiedBeds: number;
@@ -114,8 +127,13 @@ function tier({ rank, clock }: Task): number {
   return overdue ? 4 : 5;
 }
 
+/** Within a tier, work nobody has taken on comes first. */
 export function compareTasks(a: Task, b: Task): number {
-  return tier(a) - tier(b) || a.clock.dueAt - b.clock.dueAt;
+  return (
+    tier(a) - tier(b) ||
+    Number(a.ackedAt !== null) - Number(b.ackedAt !== null) ||
+    a.clock.dueAt - b.clock.dueAt
+  );
 }
 
 export function toTile(enc: BoardEncounter, now: number): Tile {
@@ -124,16 +142,21 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
   const esi2 =
     enc.esi === 2 ? runClock(enc.arrivedAt, enc.departedAt, TARGETS.esi2Stay.minutes, now) : null;
 
+  const { placement, plan, acks } = enc.ops;
   const running: Task[] = [];
-  for (const { action, owner, clock } of steps) {
-    if (clock) running.push({ action, owner, clock, rank: 1 });
+  const run = (id: string, task: Pick<Task, "action" | "owner" | "clock" | "rank">) => {
+    const key = `${id}@${task.clock.dueAt}`;
+    running.push({ ...task, key, ackedAt: acks[key] ?? null });
+  };
+  for (const { key, action, owner, clock } of steps) {
+    if (clock) run(key, { action, owner, clock, rank: 1 });
   }
   if (esi2) {
-    running.push({ action: `ESI 2: ${phase.label}`, owner: phase.owner, clock: esi2, rank: 2 });
+    run("esi2", { action: `ESI 2: ${phase.label}`, owner: phase.owner, clock: esi2, rank: 2 });
   }
   for (const sla of slaClocks(enc, now)) {
     if (sla.coveredByPathway) continue;
-    running.push({
+    run(sla.id, {
       action: sla.action,
       owner: sla.owner,
       clock: sla.clock,
@@ -145,6 +168,9 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     .filter((t) => t.clock.status === "pending" && t.rank !== 2)
     .sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
 
+  const drop = gcsDrop(enc);
+  const dropKey = drop ? `gcs_drop:${drop.from}-${drop.to}` : "";
+
   const entryDelay =
     enc.triagedAt && enc.triageRecordedAt
       ? (Date.parse(enc.triageRecordedAt) - Date.parse(enc.triagedAt)) / MINUTE
@@ -152,7 +178,9 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
 
   return {
     id: enc.id,
-    bed: enc.bed,
+    bed: placement.kind === "bed" ? placement.bed : null,
+    unplaced: placement.kind === "none",
+    plan,
     temporary: enc.temporary,
     displayName: enc.displayName,
     hnTail: enc.hnTail,
@@ -168,7 +196,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     steps,
     tasks,
     next,
-    gcsDrop: gcsDrop(enc),
+    gcsDrop: drop ? { ...drop, key: dropKey, ackedAt: acks[dropKey] ?? null } : null,
     lateEntryMinutes: entryDelay >= LATE_ENTRY_MINUTES ? Math.round(entryDelay) : null,
   };
 }
@@ -206,10 +234,14 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
   const byPathway = (kind: PathwayKind) => tiles.filter((t) => t.pathway === kind);
 
   return {
+    tiles,
     beds,
     bedCount: bedIds.size,
     occupiedBeds: beds.flat().filter((b) => b.occupants.length > 0).length,
-    unbedded: tiles.filter((t) => t.bed === null || !bedIds.has(t.bed)),
+    // Not yet asked about first: those are the charge nurse's to sort out.
+    unbedded: tiles
+      .filter((t) => t.bed === null || !bedIds.has(t.bed))
+      .sort((a, b) => Number(b.unplaced) - Number(a.unplaced)),
     queue: tiles.filter((t) => t.tasks.length > 0),
     esi2: tiles.filter((t) => t.esi2 !== null).sort((a, b) => b.stayMinutes - a.stayMinutes),
     pathways: {

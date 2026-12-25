@@ -1,4 +1,5 @@
 import type { BoardEncounter, Encounter } from "@/types/er-live";
+import type { CaseOps } from "@/types/er-ops";
 
 const TITLES = /^(นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.|เด็กชาย|เด็กหญิง|พระ|Mr\.?|Mrs\.?|Ms\.?)\s*/i;
 
@@ -20,7 +21,7 @@ export function maskName(name: string | null): string {
   return last ? `${maskWord(first)} ${Array.from(segmenter.segment(last))[0].segment}.` : maskWord(first);
 }
 
-export function toBoardEncounter(encounter: Encounter): BoardEncounter {
+export function toBoardEncounter(encounter: Encounter, ops: CaseOps): BoardEncounter {
   const { name, hn, ...clinical } = encounter;
-  return { ...clinical, displayName: maskName(name), hnTail: hn ? hn.slice(-4) : null };
+  return { ...clinical, displayName: maskName(name), hnTail: hn ? hn.slice(-4) : null, ops };
 }

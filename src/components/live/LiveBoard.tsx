@@ -69,7 +69,7 @@ export function LiveBoard({ initial }: { initial: LiveSnapshot }) {
       <footer className="flex justify-between text-sm leading-tight text-live-soft">
         <span>
           <span className="text-live-ok">✓</span> ทันเวลา (นาทีที่ใช้) ·{" "}
-          <span className="text-live-missed">✕</span> ไม่ผ่าน · ตัวเลขในกรอบ = นาทีที่เหลือ · + = นาทีที่เกิน · – = ไม่ต้องทำ
+          <span className="text-live-missed">✕</span> ไม่ผ่าน · ตัวเลขในกรอบ = นาทีที่เหลือ · + = นาทีที่เกิน · – = ไม่ต้องทำ · ? = ยังไม่ระบุเตียง · → = แผนจาก incharge
         </span>
         <span>
           เป้าเวลา: ACC/AHA 2025 · SSC 2026 · NICE NG232 · ER คุณภาพ สธ. · * ค่าเริ่มต้น รอโรงพยาบาลยืนยัน

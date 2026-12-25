@@ -6,7 +6,10 @@ import type { Esi, PathwayKind } from "@/types/er-live";
 
 export const SITE_LABEL = "BPK ER";
 
-/** Physical bed layout. Each inner array is one row on the TV. */
+/**
+ * Physical bed layout, one inner array per row on the TV. iMed has no ER beds:
+ * the charge nurse places patients on these. Assumed, not yet confirmed.
+ */
 export const BED_ROWS: readonly (readonly string[])[] = [
   ["R1", "R2", "R3", "R4", "R5"],
   ["Y1", "Y2", "Y3", "Y4", "Y5"],

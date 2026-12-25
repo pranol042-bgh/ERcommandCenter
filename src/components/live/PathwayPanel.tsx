@@ -1,5 +1,6 @@
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import type { Tile } from "@/lib/live/board";
+import { bedLabel } from "@/lib/live/format";
 import { PATHWAY_COLUMNS, type StepResult } from "@/lib/live/pathways";
 import { percent } from "@/lib/live/stats";
 import type { PathwayKind, Stats24h } from "@/types/er-live";
@@ -60,7 +61,7 @@ export function PathwayPanel({ kind, tiles, stats }: PathwayPanelProps) {
         <tbody>
           {tiles.slice(0, ROWS).map((tile) => (
             <tr key={tile.id} className="h-8 border-b border-live-line last:border-b-0">
-              <th className="text-left text-lg font-bold leading-none">{tile.bed ?? "รอ"}</th>
+              <th className="text-left text-lg font-bold leading-none">{bedLabel(tile)}</th>
               {tile.steps.map((step) => (
                 <td key={step.key} className="px-0.5">
                   <StepCell step={step} />
@@ -76,7 +77,7 @@ export function PathwayPanel({ kind, tiles, stats }: PathwayPanelProps) {
   );
 }
 
-function StepCell({ step }: { step: StepResult }) {
+export function StepCell({ step }: { step: StepResult }) {
   const { clock, violation } = step;
   if (!clock) return <span className="text-live-faint">–</span>;
 
@@ -101,5 +102,5 @@ function StepCell({ step }: { step: StepResult }) {
 }
 
 function Cell({ tone, children }: { tone: string; children: React.ReactNode }) {
-  return <span className={`inline-block min-w-10 rounded px-1.5 text-base font-bold leading-snug ${tone}`}>{children}</span>;
+  return <span className={`inline-block min-w-10 rounded text-center px-1.5 text-base font-bold leading-snug ${tone}`}>{children}</span>;
 }
