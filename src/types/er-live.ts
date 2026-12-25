@@ -126,6 +126,11 @@ export type BoardEncounter = ClinicalEncounter & {
   hnTail: string | null;
   /** Bed, plan and acknowledgements, recorded in this system. */
   ops: CaseOps;
+  /**
+   * iMed says this patient has left, but nobody in the ER has confirmed it. Until
+   * then they keep their bed and their clocks run, so `departedAt` stays null.
+   */
+  reportedLeft: { at: string | null } | null;
 };
 
 /** An ESI 2 visit that missed the stay target, with the times that explain where it went. */
@@ -170,11 +175,14 @@ export interface LiveSnapshot {
   /** Source rows that failed validation and therefore are NOT on the board. */
   rejected: number;
   encounters: BoardEncounter[];
-  /** Marked by the charge nurse as gone while iMed still has the visit open. */
-  awaitingClosure: BoardEncounter[];
+  /**
+   * Confirmed as gone by the charge nurse, latest first. On no bed and in no
+   * count; sent only so that a mistake can be put right.
+   */
+  confirmedLeft: BoardEncounter[];
   /** ESI 2 misses behind the 24-hour percentage, latest arrival first. */
   esi2Late: LateStay[];
   stats: Stats24h;
 }
 
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 4;

@@ -21,7 +21,11 @@ export function maskName(name: string | null): string {
   return last ? `${maskWord(first)} ${Array.from(segmenter.segment(last))[0].segment}.` : maskWord(first);
 }
 
-export function toBoardEncounter(encounter: Encounter, ops: CaseOps): BoardEncounter {
+export function toBoardEncounter(
+  encounter: Encounter,
+  ops: CaseOps,
+  reportedLeft: BoardEncounter["reportedLeft"] = null
+): BoardEncounter {
   const { name, hn, ...clinical } = encounter;
-  return { ...clinical, displayName: maskName(name), hnTail: hn ? hn.slice(-4) : null, ops };
+  return { ...clinical, displayName: maskName(name), hnTail: hn ? hn.slice(-4) : null, ops, reportedLeft };
 }

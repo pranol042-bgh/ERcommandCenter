@@ -56,6 +56,12 @@ export interface Tile {
   /** Only for ESI 2: the 120-minute KPI clock. */
   esi2: Clock | null;
   phase: string;
+  /**
+   * On the way out, so somebody has to confirm when they are gone.
+   * - ordered: waiting for a ward, Obs or another hospital to take them.
+   * - likely:  sent home (and to the cashier first), or already gone according to iMed.
+   */
+  leaving: "ordered" | "likely" | null;
   pathway: PathwayKind | null;
   steps: StepResult[];
   tasks: Task[];
@@ -149,7 +155,7 @@ export function compareTasks(a: Task, b: Task): number {
 }
 
 export function toTile(enc: BoardEncounter, now: number): Tile {
-  const phase = phaseOf(enc);
+  const phase = enc.reportedLeft ? { label: "รอยืนยันออก", owner: "พยาบาล" as const } : phaseOf(enc);
   const steps = evaluatePathway(enc, now);
   const esi2 =
     enc.esi === 2 ? runClock(enc.arrivedAt, enc.departedAt, TARGETS.esi2Stay.minutes, now) : null;
@@ -206,6 +212,12 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     stayMinutes: Math.max(0, (now - Date.parse(enc.arrivedAt)) / MINUTE),
     esi2,
     phase: phase.label,
+    leaving:
+      enc.reportedLeft || (enc.dispositionAt && enc.disposition === "discharge")
+        ? "likely"
+        : enc.dispositionAt
+          ? "ordered"
+          : null,
     pathway: enc.pathway?.kind ?? null,
     steps,
     tasks,

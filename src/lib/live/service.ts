@@ -19,6 +19,8 @@ import { computeStats } from "./stats";
 const POLL_MS = 10_000;
 const FETCH_TIMEOUT_MS = 8_000;
 const DAY_MS = 24 * 60 * 60_000;
+/** How long a confirmed departure can still be put right once iMed agrees with it. */
+const CORRECTABLE_MS = 60 * 60_000;
 const NO_STORE = new OpsStore(null);
 
 /** The last good answer from the source, already validated. */
@@ -29,6 +31,12 @@ interface Feed {
   closed: Encounter[];
   rejected: number;
   demoPlacements?: Record<string, Placement>;
+}
+
+/** One visit in the feed, and whether iMed says the patient has left. */
+interface Visit {
+  encounter: Encounter;
+  reportedLeft: boolean;
 }
 
 interface Listener {
@@ -109,10 +117,10 @@ export class LiveService {
     return this.inflight;
   }
 
-  /** Identity and history of a patient who is in the ER now; null otherwise. */
+  /** Identity and history of a patient the charge nurse can still act on; null otherwise. */
   async caseDetail(caseId: string): Promise<CaseDetail | null> {
     await this.current();
-    const encounter = this.inEr().find((e) => e.id === caseId);
+    const encounter = this.onBooks().find((e) => e.id === caseId);
     if (!encounter) return null;
     return {
       name: encounter.name,
@@ -124,16 +132,28 @@ export class LiveService {
   /** Records a charge nurse's action and shows it on every screen at once. */
   async command(caseId: string, command: CaseCommand, by: string): Promise<CommandResult> {
     await this.current();
-    const inEr = this.inEr();
-    if (!inEr.some((e) => e.id === caseId)) return { ok: false, reason: "gone" };
+    const onBooks = this.onBooks();
+    if (!onBooks.some((e) => e.id === caseId)) return { ok: false, reason: "gone" };
 
     const at = this.clock().toISOString();
     const events: CaseEvent[] = [];
+    const place = (id: string, placement: Placement) => {
+      const before = this.placementOf(id);
+      if (placement.kind === "left") {
+        // Two people may confirm the same departure; the first one saw it happen.
+        if (before.kind === "left") return;
+        // The demo script's beds are not in the log, and going back needs one.
+        if (before.kind !== "none" && !this.ops.get(id).placement) {
+          events.push({ at, by: "ข้อมูลจำลอง", caseId: id, op: { type: "place", placement: before } });
+        }
+      }
+      events.push({ at, by, caseId: id, op: { type: "place", placement } });
+    };
     if (command.type === "place") {
       const { placement, occupant: seen } = command;
       if (placement.kind === "bed") {
         if (!BED_IDS.includes(placement.bed)) return { ok: false, reason: "unknown_bed" };
-        const occupant = inEr.find((e) => {
+        const occupant = onBooks.find((e) => {
           const theirs = this.placementOf(e.id);
           return e.id !== caseId && theirs.kind === "bed" && theirs.bed === placement.bed;
         });
@@ -148,10 +168,10 @@ export class LiveService {
             seen.then === "swap" && own.kind === "bed"
               ? own
               : { kind: seen.then === "left" ? "left" : "none" };
-          events.push({ at, by, caseId: occupant.id, op: { type: "place", placement: next } });
+          place(occupant.id, next);
         }
       }
-      events.push({ at, by, caseId, op: { type: "place", placement } });
+      place(caseId, placement);
     } else {
       events.push({ at, by, caseId, op: command });
     }
@@ -176,8 +196,41 @@ export class LiveService {
     }
   }
 
-  private inEr(): Encounter[] {
-    return this.feed?.active.filter((e) => !e.departedAt) ?? [];
+  private visits(): Visit[] {
+    if (!this.feed) return [];
+    return [
+      // A visit can stay open in the HIS after the patient moved to observation.
+      ...this.feed.active.map((encounter) => ({ encounter, reportedLeft: encounter.departedAt !== null })),
+      ...this.feed.closed.map((encounter) => ({ encounter, reportedLeft: true })),
+    ];
+  }
+
+  /**
+   * - present:   in the ER as far as anybody here knows.
+   * - confirmed: the charge nurse saw them go.
+   * - gone:      left according to iMed, and never given a place here, so there
+   *              is no bed to check.
+   */
+  private standing({ encounter, reportedLeft }: Visit): "present" | "confirmed" | "gone" {
+    const { kind } = this.placementOf(encounter.id);
+    if (kind === "left") return "confirmed";
+    return reportedLeft && kind === "none" ? "gone" : "present";
+  }
+
+  /** Until when a wrong confirmation can be taken back: at least as long as iMed has the visit open. */
+  private isCorrectable({ encounter, reportedLeft }: Visit): boolean {
+    const { placedAt } = this.ops.get(encounter.id);
+    return !reportedLeft || (placedAt !== null && this.clock().getTime() - Date.parse(placedAt) <= CORRECTABLE_MS);
+  }
+
+  /** Everyone the charge nurse can still act on. */
+  private onBooks(): Encounter[] {
+    return this.visits()
+      .filter((visit) => {
+        const standing = this.standing(visit);
+        return standing === "present" || (standing === "confirmed" && this.isCorrectable(visit));
+      })
+      .map(({ encounter }) => encounter);
   }
 
   private placementOf(caseId: string): Placement {
@@ -186,16 +239,20 @@ export class LiveService {
     const demo = this.feed?.demoPlacements?.[caseId];
     if (demo?.kind !== "bed") return demo ?? { kind: "none" };
     // The demo script must not push a patient into a bed somebody really chose.
-    const taken = this.inEr().some((e) => {
-      const theirs = this.ops.get(e.id).placement;
+    const taken = this.visits().some(({ encounter }) => {
+      const theirs = this.ops.get(encounter.id).placement;
       return theirs?.kind === "bed" && theirs.bed === demo.bed;
     });
     return taken ? { kind: "none" } : demo;
   }
 
-  private toBoard(encounter: Encounter): BoardEncounter {
+  private toBoard({ encounter, reportedLeft }: Visit): BoardEncounter {
     const { plan, acks } = this.ops.get(encounter.id);
-    return toBoardEncounter(encounter, { placement: this.placementOf(encounter.id), plan, acks });
+    return toBoardEncounter(
+      { ...encounter, departedAt: null },
+      { placement: this.placementOf(encounter.id), plan, acks },
+      reportedLeft ? { at: encounter.departedAt } : null
+    );
   }
 
   private publish(): LiveSnapshot {
@@ -251,34 +308,33 @@ export class LiveService {
         source: { simulated: false, status: "error", observedAt: null },
         rejected: 0,
         encounters: [],
-        awaitingClosure: [],
+        confirmedLeft: [],
         esi2Late: [],
         stats: computeStats([], [], now),
       };
     }
 
     const { feed } = this;
-    const present: Encounter[] = [];
-    const awaitingClosure: Encounter[] = [];
-    // Until iMed closes the visit, use the time the charge nurse gave. iMed's
-    // own time replaces it as soon as there is one.
+    const here: Visit[] = [];
+    const confirmed: Visit[] = [];
     const left: Encounter[] = [];
-    for (const encounter of feed.active) {
-      const { placedAt } = this.ops.get(encounter.id);
-      if (encounter.departedAt) {
-        // A visit can stay open in the HIS after the patient moved to observation.
+    for (const visit of this.visits()) {
+      const { encounter } = visit;
+      const standing = this.standing(visit);
+      if (standing === "present") {
+        here.push(visit);
+      } else if (standing === "gone") {
         left.push(encounter);
-      } else if (this.placementOf(encounter.id).kind === "left" && placedAt) {
-        awaitingClosure.push(encounter);
-        left.push({ ...encounter, departedAt: placedAt });
       } else {
-        present.push(encounter);
+        // The wait ends when the patient was seen to go. iMed closes the visit at
+        // another time: later at the cashier, or earlier when the ward is booked.
+        left.push({ ...encounter, departedAt: this.ops.get(encounter.id).placedAt });
+        if (this.isCorrectable(visit)) confirmed.push(visit);
       }
     }
-    const closed = [
-      ...left.filter((e) => e.departedAt && now - Date.parse(e.departedAt) <= DAY_MS),
-      ...feed.closed,
-    ];
+    const present = here.map(({ encounter }) => ({ ...encounter, departedAt: null }));
+    const closed = left.filter((e) => !e.departedAt || now - Date.parse(e.departedAt) <= DAY_MS);
+    const confirmedAt = ({ encounter }: Visit) => Date.parse(this.ops.get(encounter.id).placedAt ?? "") || 0;
 
     return {
       ...header,
@@ -288,8 +344,10 @@ export class LiveService {
         observedAt: feed.observedAt,
       },
       rejected: feed.rejected,
-      encounters: present.map((e) => this.toBoard(e)),
-      awaitingClosure: awaitingClosure.map((e) => this.toBoard(e)),
+      encounters: here.map((visit) => this.toBoard(visit)),
+      confirmedLeft: confirmed
+        .sort((a, b) => confirmedAt(b) - confirmedAt(a))
+        .map((visit) => this.toBoard(visit)),
       esi2Late: lateStays([...present, ...closed], now),
       stats: computeStats(present, closed, now),
     };

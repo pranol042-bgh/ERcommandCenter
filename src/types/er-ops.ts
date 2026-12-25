@@ -9,7 +9,7 @@ const placementSchema = z.discriminatedUnion("kind", [
   /** In the ER but not on a bed, e.g. sitting in the waiting area. */
   z.object({ kind: z.literal("waiting") }),
   z.object({ kind: z.literal("bed"), bed: z.string().min(1).max(20) }),
-  /** Physically gone, but iMed has not closed the visit yet. */
+  /** Seen to have left the ER. This, not iMed closing the visit, frees the bed and stops the clocks. */
   z.object({ kind: z.literal("left") }),
 ]);
 

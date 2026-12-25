@@ -59,44 +59,18 @@
 }
 
 /* Bed cells of the incharge console adapt to their own size, not the screen's. */
-@custom-variant cell-short {
-  @container (max-height: 8.3rem) {
-    @slot;
-  }
-}
 @custom-variant cell-low {
-  @container (max-height: 7.1rem) {
-    @slot;
-  }
-}
-@custom-variant cell-half {
-  @container (max-height: 12rem) {
-    @slot;
-  }
-}
-/* A PC whose browser takes part of a small screen. */
-@custom-variant low-screen {
-  @media (min-width: 64rem) and (max-height: 45rem) {
+  @container (max-height: 6.75rem) {
     @slot;
   }
 }
 @custom-variant cell-high {
-  @container (min-height: 10.5rem) {
+  @container (min-height: 9rem) {
     @slot;
   }
 }
 @custom-variant cell-wide {
-  @container (min-width: 16rem) {
-    @slot;
-  }
-}
-@custom-variant cell-tight {
-  @container (max-width: 11rem) {
-    @slot;
-  }
-}
-@custom-variant cell-narrow {
-  @container (max-width: 8rem) {
+  @container (min-width: 11rem) {
     @slot;
   }
 }

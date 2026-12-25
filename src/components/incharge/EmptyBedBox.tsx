@@ -43,26 +43,28 @@ export function EmptyBedBox({ bed, board, busy, error, onPlace, onClose }: Props
       {groups.length === 0 ? <p className="py-6 text-center text-live-soft">ไม่มีผู้ป่วยที่รอเตียง</p> : null}
       {groups.map(({ title, tiles, urgent }) => (
         <Section key={title} title={title} urgent={urgent}>
-          {tiles.map((tile) => (
-            <button
-              key={tile.id}
-              type="button"
-              disabled={busy}
-              onClick={() => onPlace(tile)}
-              className="flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-md bg-live-raised px-2 py-1 text-left focus-visible:outline-3 focus-visible:outline-live-accent disabled:opacity-50"
-            >
-              <EsiBadge esi={tile.esi} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">
-                  {tile.displayName} <span className="font-normal text-live-soft">{stay(tile.stayMinutes)} ชม.</span>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-1.5">
+            {tiles.map((tile) => (
+              <button
+                key={tile.id}
+                type="button"
+                disabled={busy}
+                onClick={() => onPlace(tile)}
+                className="flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-md bg-live-raised px-2 py-1 text-left focus-visible:outline-3 focus-visible:outline-live-accent disabled:opacity-50"
+              >
+                <EsiBadge esi={tile.esi} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">
+                    {tile.displayName} <span className="font-normal text-live-soft">{stay(tile.stayMinutes)} ชม.</span>
+                  </span>
+                  <span className="block truncate text-[0.8125rem] text-live-soft">{tile.complaint}</span>
                 </span>
-                <span className="block truncate text-[0.8125rem] text-live-soft">{tile.complaint}</span>
-              </span>
-              <span className="shrink-0 text-sm font-semibold text-live-accent">
-                {tile.bed ? `ย้ายจาก${bedLabel(tile)}` : "ลงเตียงนี้"}
-              </span>
-            </button>
-          ))}
+                <span className="shrink-0 text-sm font-semibold text-live-accent">
+                  {tile.bed ? `ย้ายจาก${bedLabel(tile)}` : "ลงเตียงนี้"}
+                </span>
+              </button>
+            ))}
+          </div>
         </Section>
       ))}
     </Box>

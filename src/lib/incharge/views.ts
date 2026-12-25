@@ -9,11 +9,14 @@ export type ViewKey =
   | "late"
   | "near"
   | "unplaced"
+  | "leaving"
   | "unbedded"
   | "free"
   | "all"
   | "opd"
   | "long_stay"
+  /** Every KPI and SLA figure; the ones below are what each of them opens. */
+  | "kpi"
   | "esi2"
   | PathwayKind
   | `sla:${SlaKey}`;
@@ -23,6 +26,9 @@ const isSlaView = (view: ViewKey): view is `sla:${SlaKey}` => view.startsWith("s
 export function slaKeyOf(view: ViewKey): SlaKey | null {
   return isSlaView(view) ? (view.slice(4) as SlaKey) : null;
 }
+
+export const isKpiView = (view: ViewKey | null): boolean =>
+  view !== null && (["kpi", "esi2", "acs", "sepsis", "head_injury"].includes(view) || isSlaView(view));
 
 const overdue = (task: Task) => task.clock.status === "overdue";
 
@@ -98,6 +104,8 @@ type Pending = Pick<Task, "action" | "owner" | "clock"> & { ackedAt: string | nu
 
 /** The clock that put this patient behind the number, which may not be their most urgent one. */
 export function pendingIn(view: ViewKey | null, tile: Tile, enc: BoardEncounter, now: number): Pending | null {
+  // There the question is whether they have gone, not what is due.
+  if (view === "leaving") return null;
   const slaKey = view && slaKeyOf(view);
   if (slaKey) {
     const [first] = slaClocks(enc, now)
@@ -142,9 +150,20 @@ export function tilesFor(
       return board.queue.filter(isNear);
     case "unplaced":
       return board.tiles.filter((tile) => tile.unplaced);
+    case "leaving": {
+      const ordered = new Map(encounters.map((enc) => [enc.id, Date.parse(enc.dispositionAt ?? enc.arrivedAt)]));
+      return board.tiles
+        .filter((tile) => tile.leaving)
+        .sort(
+          (a, b) =>
+            Number(b.leaving === "likely") - Number(a.leaving === "likely") ||
+            ordered.get(a.id)! - ordered.get(b.id)!
+        );
+    }
     case "unbedded":
       return board.unbedded;
     case "free":
+    case "kpi":
       return [];
     case "opd":
       return board.opd;

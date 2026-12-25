@@ -7,44 +7,45 @@ interface Props {
   children: React.ReactNode;
   /** Under the title: who and what this is. */
   subtitle?: React.ReactNode;
-  footer?: React.ReactNode;
+  actions?: React.ReactNode;
   onClose?: () => void;
 }
 
 /**
  * The frame of everything on the right: title and actions stay put, only the
- * middle scrolls. Under the plan on an upright tablet, the actions sit beside
- * the title to save height.
+ * rest scrolls. On a phone the actions are at the bottom, within reach.
  */
-export function Box({ place, title, subtitle, footer, onClose, children }: Props) {
+export function Box({ place, title, subtitle, actions, onClose, children }: Props) {
   return (
-    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg bg-live-card md:max-lg:grid-cols-[minmax(0,1fr)_auto] md:max-lg:grid-rows-[auto_minmax(0,1fr)]">
-      <header className={`flex items-start gap-2.5 border-b border-live-line px-3 py-2 ${footer ? "" : "md:max-lg:col-span-2"}`}>
+    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_auto] overflow-hidden rounded-lg bg-live-card max-md:grid-rows-[auto_minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_auto] md:grid-rows-[auto_minmax(0,1fr)]">
+      <header className="flex min-w-0 items-start gap-2.5 py-2 pl-3">
         {place ? (
           <span
-            className={`grid h-11 min-w-11 shrink-0 place-items-center rounded-md px-1.5 text-center leading-tight font-bold ${
-              place.label.length > 3 ? "max-w-16 text-sm" : "text-2xl"
+            className={`grid h-13 min-w-13 shrink-0 place-items-center rounded-md px-1.5 text-center leading-tight font-bold ${
+              place.label.length > 3 ? "max-w-16 text-sm" : "text-3xl"
             } ${place.empty ? "border-2 border-dashed border-live-accent text-live-accent" : "bg-live-ink text-live-page"}`}
           >
             {place.label}
           </span>
         ) : null}
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-snug font-bold">{title}</h2>
+          <h2 className="text-xl leading-snug font-bold">{title}</h2>
           {subtitle}
         </div>
-        {onClose ? (
-          <Button onClick={onClose} aria-label="ปิด" className="w-11 shrink-0 !px-0">
+      </header>
+      {actions ? (
+        <div className="grid auto-cols-fr grid-flow-col items-start gap-2 p-2 max-md:order-last max-md:col-span-full max-md:border-t max-md:border-live-line max-md:*:min-h-12 md:pr-0">
+          {actions}
+        </div>
+      ) : null}
+      {onClose ? (
+        <div className="p-2">
+          <Button onClick={onClose} aria-label="ปิด" className="w-11 !px-0">
             ✕
           </Button>
-        ) : null}
-      </header>
-      <div className="min-h-0 overflow-y-auto p-2 md:max-lg:order-last md:max-lg:col-span-2">{children}</div>
-      {footer ? (
-        <footer className="grid auto-cols-fr grid-flow-col gap-2.5 border-t border-live-line p-2 *:min-h-12 md:max-lg:border-t-0 md:max-lg:border-b">
-          {footer}
-        </footer>
+        </div>
       ) : null}
+      <div className="col-span-full min-h-0 overflow-y-auto border-t border-live-line p-2.5">{children}</div>
     </div>
   );
 }
@@ -60,7 +61,7 @@ export function Section({ title, note, urgent = false, children }: SectionProps)
   return (
     <section
       aria-label={title}
-      className={`mb-2 flex break-inside-avoid flex-col gap-1.5 rounded-lg bg-live-page px-3 py-2 last:mb-0 ${
+      className={`mb-2 flex flex-col gap-1.5 rounded-lg bg-live-page px-3 py-2 last:mb-0 ${
         urgent ? "ring-2 ring-live-accent ring-inset" : ""
       }`}
     >

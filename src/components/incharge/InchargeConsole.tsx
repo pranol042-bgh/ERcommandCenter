@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLiveSnapshot } from "@/components/live/useLiveSnapshot";
 import { FRESHNESS, SITE_LABEL } from "@/config/er-live.config";
 import { freeBeds, positionsAfter, undoOf, type PlaceCommand } from "@/lib/incharge/placing";
-import { inFixedOrder, tilesFor, type ViewKey } from "@/lib/incharge/views";
+import { inFixedOrder, isKpiView, tilesFor, type ViewKey } from "@/lib/incharge/views";
 import { buildBoard, toTile } from "@/lib/live/board";
 import { ago, clockTime, shiftName } from "@/lib/live/format";
 import type { LiveSnapshot } from "@/types/er-live";
@@ -67,7 +67,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
   const stale = observedAt === null || ageSeconds > FRESHNESS.staleAfterSeconds;
 
   const board = buildBoard(snapshot.encounters, now);
-  const known = [...snapshot.encounters, ...snapshot.awaitingClosure];
+  const known = [...snapshot.encounters, ...snapshot.confirmedLeft];
   const enc = open?.kind === "case" ? known.find(({ id }) => id === open.id) : undefined;
   const tile = enc ? toTile(enc, now) : null;
   const here = tile && enc?.ops.placement.kind !== "left" ? tile : null;
@@ -196,7 +196,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
   }
 
   const free = freeBeds(board);
-  const highlighted = view ? new Set(tilesFor(view, board, snapshot.encounters, now).map(({ id }) => id)) : null;
+  const highlighted = view && view !== "kpi" ? new Set(tilesFor(view, board, snapshot.encounters, now).map(({ id }) => id)) : null;
   const occupied = open?.kind === "bed" ? board.occupants.get(open.bed)?.[0] : undefined;
   const nextUnplaced = inFixedOrder(board.unbedded).find(({ id, unplaced }) => unplaced && id !== tile?.id) ?? null;
   const alert =
@@ -227,7 +227,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
       if (!enc || !tile) {
         return (
           <Box title={open.name} onClose={() => show(null)}>
-            <p className="px-2 py-6 text-center text-live-soft">ออกจาก ER แล้ว iMed ปิด visit แล้ว ไม่มีอะไรต้องทำต่อ</p>
+            <p className="px-2 py-6 text-center text-live-soft">ออกจาก ER แล้ว ไม่มีอะไรต้องทำต่อ</p>
           </Box>
         );
       }
@@ -236,6 +236,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
           key={open.id}
           enc={enc}
           tile={tile}
+          now={now}
           busy={busy}
           error={error}
           offering={offering !== null}
@@ -286,11 +287,12 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
     }
     return (
       <ListBox
-        key={view ?? "queue"}
+        key={isKpiView(view) ? "kpi" : (view ?? "queue")}
         view={view}
         board={board}
         snapshot={snapshot}
         now={now}
+        onView={setView}
         onPatient={openCase}
         onBed={(bed) => show({ kind: "bed", bed })}
         onClose={() => setView(null)}
@@ -301,7 +303,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
   return (
     <main
       lang="th"
-      className="flex min-h-dvh flex-col gap-2 bg-live-page px-3 py-2 low-screen:gap-1.5 low-screen:py-1 font-live text-live-ink md:h-dvh md:min-h-0"
+      className="flex min-h-dvh flex-col gap-1.5 bg-live-page px-3 py-1.5 font-live text-live-ink md:h-dvh md:min-h-0"
     >
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="text-lg font-bold whitespace-nowrap">{SITE_LABEL} Incharge</h1>
@@ -339,10 +341,10 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
         <Button onClick={leave}>ออกเวร</Button>
       </header>
 
-      <StatusStrip board={board} stats={snapshot.stats} view={view} onView={pressView} alert={alert} />
+      <StatusStrip board={board} view={view} onView={pressView} alert={alert} />
 
       <div
-        className={`grid gap-2.5 md:min-h-0 md:flex-1 md:grid-rows-[auto_minmax(16rem,1fr)] md:overflow-y-auto lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-1 lg:overflow-visible min-[70rem]:grid-cols-[minmax(0,1fr)_24.75rem] xl:grid-cols-[minmax(0,1fr)_27.5rem] min-[100rem]:grid-cols-[minmax(0,1fr)_34rem] ${
+        className={`grid gap-2.5 md:min-h-0 md:flex-1 md:grid-rows-[auto_minmax(16rem,1fr)] md:overflow-y-auto lg:grid-cols-[24rem_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-visible min-[70rem]:grid-cols-[26rem_minmax(0,1fr)] xl:grid-cols-[29rem_minmax(0,1fr)] min-[100rem]:grid-cols-[34rem_minmax(0,1fr)] ${
           stale ? "*:opacity-50 *:grayscale" : ""
         }`}
       >

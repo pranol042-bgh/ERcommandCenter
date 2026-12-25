@@ -12,10 +12,12 @@ const TITLES: Partial<Record<ViewKey, string>> = {
   late: "เกินเวลา หรือ GCS ลด",
   near: "ใกล้ครบเวลา",
   unplaced: "ยังไม่ระบุเตียง",
+  leaving: "รอยืนยันออกจาก ER",
   unbedded: "ไม่ได้อยู่บนเตียง",
   all: "ผู้ป่วยใน ER",
   opd: "ตรวจที่ OPD หน้า ER",
   long_stay: "อยู่เกิน 4 ชม.",
+  kpi: "KPI และ SLA",
   esi2: `ESI 2 ภายใน ${TARGETS.esi2Stay.minutes} นาที`,
 };
 

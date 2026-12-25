@@ -18,10 +18,11 @@ const row = (id: string, over: Partial<EncounterInput> = {}): EncounterInput => 
 function setup(rows: EncounterInput[]) {
   let minute = 5;
   let feed = rows;
+  let closed: EncounterInput[] = [];
   const service = new LiveService(
     () => ({
       simulated: false,
-      fetch: async () => ({ observedAt: at(minute), active: feed, closed: [] }),
+      fetch: async () => ({ observedAt: at(minute), active: feed, closed }),
     }),
     () => new Date(T0 + minute * 60_000)
   );
@@ -31,9 +32,10 @@ function setup(rows: EncounterInput[]) {
     send,
     toBed: (id: string, bed: string) => send(id, { type: "place", placement: { kind: "bed", bed } }),
     /** The next poll, `next` minutes after T0. */
-    at: (next: number, newRows = feed) => {
+    at: (next: number, newRows = feed, newClosed = closed) => {
       minute = next;
       feed = newRows;
+      closed = newClosed;
       return service.refresh();
     },
     placements: async () =>
@@ -97,12 +99,6 @@ describe("bed mapping", () => {
     assert.deepEqual(await er.placements(), { a: "none", b: "none", c: "1" });
   });
 
-  it("frees the bed as soon as iMed says the patient has left", async () => {
-    const er = setup([row("a"), row("b")]);
-    await er.toBed("a", "1");
-    await er.at(10, [row("a", { departedAt: at(9) }), row("b")]);
-    assert.deepEqual(await er.toBed("b", "1"), { ok: true });
-  });
 
   it("refuses unknown beds and patients who are not in the ER", async () => {
     const er = setup([row("a")]);
@@ -111,30 +107,94 @@ describe("bed mapping", () => {
   });
 });
 
-describe("marking a patient as gone before iMed does", () => {
-  it("takes them off the board, stops the ESI 2 clock and can be undone", async () => {
+describe("confirming that a patient has left the ER", () => {
+  const leave: CaseCommand = { type: "place", placement: { kind: "left" } };
+
+  it("takes them off the bed and every count, and stops the ESI 2 clock", async () => {
+    const er = setup([row("a"), row("b")]);
+    await er.toBed("a", "1");
+    await er.at(100);
+    await er.send("a", leave);
+    assert.deepEqual(await er.placements(), { b: "none" });
+    assert.deepEqual(await er.toBed("b", "1"), { ok: true });
+    const snapshot = await er.at(110);
+    assert.deepEqual(snapshot.confirmedLeft.map(({ id }) => id), ["a"]);
+    assert.deepEqual(snapshot.stats.esi2, { met: 1, total: 1 });
+  });
+
+  it("can be taken back, and the clock then runs from arrival again", async () => {
     const er = setup([row("a")]);
     await er.at(100);
-    await er.send("a", { type: "place", placement: { kind: "left" } });
-    let snapshot = await er.at(200);
-    assert.equal(snapshot.encounters.length, 0);
-    assert.equal(snapshot.awaitingClosure.length, 1);
-    assert.deepEqual(snapshot.stats.esi2, { met: 1, total: 1 });
-
-    await er.send("a", { type: "place", placement: { kind: "none" } });
-    snapshot = await er.service.current();
+    await er.send("a", leave);
+    await er.at(200);
+    await er.toBed("a", "1");
+    const snapshot = await er.service.current();
     assert.equal(snapshot.encounters.length, 1);
     assert.deepEqual(snapshot.stats.esi2, { met: 0, total: 1 });
   });
 
-  it("gives way to the time iMed records", async () => {
+  it("keeps the confirmed time when iMed closes the visit later, or closed it earlier", async () => {
+    for (const closedAt of [90, 150]) {
+      const er = setup([row("a")]);
+      await er.toBed("a", "1");
+      await er.at(110);
+      await er.send("a", leave);
+      const snapshot = await er.at(200, [row("a", { departedAt: at(closedAt) })]);
+      assert.equal(snapshot.encounters.length, 0);
+      assert.deepEqual(snapshot.stats.esi2, { met: 1, total: 1 }, `closed at ${closedAt}`);
+    }
+  });
+
+  it("lets the first of two confirmations stand", async () => {
     const er = setup([row("a")]);
-    await er.at(100);
+    await er.at(110);
+    await er.send("a", leave);
+    await er.at(130);
+    assert.deepEqual(await er.send("a", leave), { ok: true });
+    assert.deepEqual((await er.service.current()).stats.esi2, { met: 1, total: 1 });
+  });
+});
+
+describe("when iMed says a patient has left but nobody has confirmed it", () => {
+  const closed = row("a", { departedAt: at(100), disposition: "admit", dispositionAt: at(60) });
+  const inClosedList = (er: ReturnType<typeof setup>, minute: number) => er.at(minute, [row("b")], [closed]);
+
+  for (const [list, report] of [
+    ["the open", (er: ReturnType<typeof setup>, minute: number) => er.at(minute, [closed, row("b")])],
+    ["the closed", inClosedList],
+  ] as const) {
+    it(`keeps the bed taken and the clock running, from ${list} list`, async () => {
+      const er = setup([row("a"), row("b")]);
+      await er.toBed("a", "1");
+      const snapshot = await report(er, 130);
+      const a = snapshot.encounters.find(({ id }) => id === "a");
+      assert.deepEqual(a?.reportedLeft, { at: at(100) });
+      assert.equal(a?.departedAt, null);
+      assert.deepEqual(snapshot.stats.esi2, { met: 0, total: 2 });
+      const refused = await er.toBed("b", "1");
+      assert.ok(!refused.ok && refused.reason === "occupied");
+
+      await er.send("a", { type: "place", placement: { kind: "left" } });
+      assert.deepEqual(await er.toBed("b", "1"), { ok: true });
+      assert.equal((await er.service.current()).confirmedLeft.length, 1);
+    });
+  }
+
+  it("does not hold patients who were never given a place", async () => {
+    const er = setup([row("a"), row("b")]);
+    const snapshot = await inClosedList(er, 130);
+    assert.deepEqual(snapshot.encounters.map(({ id }) => id), ["b"]);
+    assert.deepEqual(snapshot.stats.esi2, { met: 1, total: 2 });
+  });
+
+  it("stops offering the way back an hour after both agree", async () => {
+    const er = setup([row("a"), row("b")]);
+    await er.toBed("a", "1");
+    await inClosedList(er, 101);
     await er.send("a", { type: "place", placement: { kind: "left" } });
-    const snapshot = await er.at(200, [row("a", { departedAt: at(150) })]);
-    assert.equal(snapshot.awaitingClosure.length, 0);
-    assert.deepEqual(snapshot.stats.esi2, { met: 0, total: 1 });
-    assert.equal(snapshot.esi2Late[0].departedAt, at(150));
+    assert.equal((await inClosedList(er, 150)).confirmedLeft.length, 1);
+    assert.equal((await inClosedList(er, 170)).confirmedLeft.length, 0);
+    assert.deepEqual(await er.toBed("a", "2"), { ok: false, reason: "gone" });
   });
 });
 

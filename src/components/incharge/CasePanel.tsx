@@ -10,6 +10,7 @@ import type { Tile } from "@/lib/live/board";
 import type { Clock } from "@/lib/live/clock";
 import { bedLabel, clockTime, countdown, stay } from "@/lib/live/format";
 import { PATHWAY_COLUMNS } from "@/lib/live/pathways";
+import { slaClocks } from "@/lib/live/sla";
 import type { BoardEncounter } from "@/types/er-live";
 import type { CaseCommand, CaseDetail, CaseEvent, Placement } from "@/types/er-ops";
 import { fetchDetail } from "./api";
@@ -36,6 +37,7 @@ export interface Draft {
 interface Props {
   enc: BoardEncounter;
   tile: Tile;
+  now: number;
   busy: boolean;
   error: string | null;
   /** This patient has no bed yet; free ones can be pressed on the plan. */
@@ -64,7 +66,7 @@ interface Props {
 }
 
 export function CasePanel(props: Props) {
-  const { enc, tile, busy, error, offering, choosing, question, moved, send, nextUnplaced, onOpen, onClose, onPlace } = props;
+  const { enc, tile, now, busy, error, offering, choosing, question, moved, send, nextUnplaced, onOpen, onClose } = props;
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const left = enc.ops.placement.kind === "left";
@@ -82,13 +84,11 @@ export function CasePanel(props: Props) {
   }, [enc.id, recorded]);
 
   const name = detail?.name ?? tile.displayName;
-  // Where somebody marked as gone by mistake was lying.
-  const lastBed = detail?.history.findLast(({ op }) => op.type === "place" && op.placement.kind === "bed")?.op;
   const who = [
     enc.sex === "M" ? "ชาย" : enc.sex === "F" ? "หญิง" : null,
     enc.age === null ? null : `${enc.age} ปี`,
     detail?.hn ? `HN ${detail.hn}` : enc.temporary ? "ยังไม่มี HN" : null,
-    `อยู่ ER ${stay(tile.stayMinutes)}`,
+    left ? null : `อยู่ ER ${stay(tile.stayMinutes)}`,
   ];
 
   return (
@@ -98,73 +98,147 @@ export function CasePanel(props: Props) {
         title={name}
         subtitle={
           <>
-            <p className="flex flex-wrap gap-x-2 text-sm text-live-soft *:whitespace-nowrap">
+            <p className="flex flex-wrap gap-x-2.5 text-[0.9375rem] text-live-soft *:whitespace-nowrap">
               {who.filter(Boolean).map((part) => (
                 <span key={part}>{part}</span>
               ))}
             </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               <EsiBadge esi={tile.esi} />
               {tile.previousEsi ? <span className="text-sm text-live-soft">เดิม ESI {tile.previousEsi}</span> : null}
+              {tile.esi2 && !left ? (
+                <span className="flex items-center gap-1 text-sm whitespace-nowrap text-live-soft">
+                  ≤{tile.esi2.targetMinutes} น. <Chip clock={tile.esi2} small />
+                </span>
+              ) : null}
               <span>{enc.complaint}</span>
+              {left ? null : <b>{tile.phase}</b>}
             </p>
           </>
         }
         onClose={onClose}
-        footer={left || question ? undefined : <Actions {...props} />}
+        actions={left || question ? undefined : <Actions {...props} />}
       >
         {error ? <Failure text={error} /> : null}
         {question ? (
-          <Ask {...props} question={question} name={name} />
+          <div className="max-w-2xl">
+            <Ask {...props} question={question} name={name} />
+          </div>
         ) : (
-          <>
-            {left ? (
-              <Section title="ออกจาก ER แล้ว" note="รอ iMed ปิด visit">
-                {lastBed?.type === "place" && lastBed.placement.kind === "bed" ? (
-                  <Button tone="primary" disabled={busy} onClick={() => onPlace(lastBed.placement)}>
-                    กดผิด กลับ{placeName(lastBed.placement.bed)}
-                  </Button>
-                ) : null}
-                <Button disabled={busy} onClick={() => onPlace({ kind: "none" })}>
-                  กดผิด ยังอยู่ใน ER ที่อื่น
-                </Button>
-              </Section>
-            ) : null}
-            {choosing ? (
-              <Section title={tile.unplaced ? "ผู้ป่วยอยู่เตียงไหน" : "ย้ายไปไหน"} urgent>
-                <p>กดเตียงบนผัง เตียงว่างลงให้ทันที เตียงที่มีคนอยู่จะถามก่อน</p>
-              </Section>
-            ) : offering ? (
-              <AskBed {...props} />
-            ) : moved ? (
-              <Section title={moved.text}>
-                <div className="flex flex-wrap gap-2 empty:hidden">
-                  {moved.onUndo ? (
-                    <Button disabled={busy} onClick={moved.onUndo}>
-                      เลิกทำ
-                    </Button>
-                  ) : null}
-                  {nextUnplaced ? (
-                    <Button className="flex-1" onClick={() => onOpen(nextUnplaced.id)}>
-                      รายถัดไปที่ยังไม่ระบุเตียง: {nextUnplaced.displayName}
-                    </Button>
-                  ) : null}
-                </div>
-              </Section>
-            ) : null}
-            <div className="gap-2 md:max-lg:columns-2">
+          // What to do is always in the first column, what to know beside it.
+          <div className="grid items-start gap-2.5 *:min-w-0 md:grid-cols-2 md:grid-rows-[auto_1fr] min-[100rem]:grid-cols-3 min-[100rem]:grid-rows-1">
+            <div className="md:row-span-2 min-[100rem]:row-span-1">
+              {left ? (
+                <WayBack {...props} detail={detail} />
+              ) : choosing ? (
+                <Section title={tile.unplaced ? "ผู้ป่วยอยู่เตียงไหน" : "ย้ายไปไหน"} urgent>
+                  <p>กดเตียงบนผัง เตียงว่างลงให้ทันที เตียงที่มีคนอยู่จะถามก่อน</p>
+                </Section>
+              ) : offering ? (
+                <AskBed {...props} />
+              ) : moved ? (
+                <Section title={moved.text}>
+                  <div className="flex flex-wrap gap-2 empty:hidden">
+                    {moved.onUndo ? (
+                      <Button disabled={busy} onClick={moved.onUndo}>
+                        เลิกทำ
+                      </Button>
+                    ) : null}
+                    {nextUnplaced ? (
+                      <Button className="flex-1" onClick={() => onOpen(nextUnplaced.id)}>
+                        รายถัดไปที่ยังไม่ระบุเตียง: {nextUnplaced.displayName}
+                      </Button>
+                    ) : null}
+                  </div>
+                </Section>
+              ) : null}
               {left ? null : (
                 <>
+                  {tile.leaving === "likely" && !choosing ? <ConfirmLeft {...props} /> : null}
                   <Tasks tile={tile} busy={busy} send={send} />
+                  {/* Still waiting for a ward: following that up comes first. */}
+                  {tile.leaving === "ordered" && !choosing ? <ConfirmLeft {...props} /> : null}
                   <PlanForm saved={tile.plan?.text ?? ""} {...props} />
                 </>
               )}
-              <Facts enc={enc} tile={tile} detail={detail} />
             </div>
-          </>
+            <div>
+              <Guideline enc={enc} tile={tile} />
+              <Orders enc={enc} now={now} />
+            </div>
+            <div>
+              <Section title="ลำดับเวลา" note={`VN ${enc.id} · จาก iMed`}>
+                <Timeline rows={timeline(enc)} />
+              </Section>
+              {detail && detail.history.length > 0 ? (
+                <Section title="บันทึกของ incharge">
+                  <Timeline
+                    rows={[...detail.history]
+                      .reverse()
+                      .map(({ at, by, op }) => ({ at, text: `${describe(op)} · ${by}` }))}
+                  />
+                </Section>
+              ) : null}
+            </div>
+          </div>
         )}
       </Box>
     </div>
+  );
+}
+
+const DISPOSITIONS = { admit: "สั่ง admit", observe: "สั่งย้ายไป Obs", discharge: "สั่งกลับบ้าน", refer: "สั่งส่งต่อ" };
+
+const dispositionOf = (enc: BoardEncounter) =>
+  `${enc.disposition ? DISPOSITIONS[enc.disposition] : "ตัดสินใจแล้ว"} ${enc.destination ?? ""}`.trim();
+
+/**
+ * iMed knows about the order and the closed visit, not whether the bed is empty.
+ * Only this answer takes the patient off every screen and stops the clocks.
+ */
+function ConfirmLeft({ enc, tile, busy, onPlace }: Props) {
+  const { reportedLeft: reported, dispositionAt } = enc;
+  const at = reported?.at ?? dispositionAt;
+  const source = reported ? "iMed ลงว่าออกแล้ว" : dispositionOf(enc);
+  return (
+    <Section
+      title="ออกจาก ER หรือยัง"
+      note={`${source}${at ? ` ${clockTime(Date.parse(at))}` : ""}`}
+      urgent={tile.leaving === "likely"}
+    >
+      <Button tone={tile.leaving === "likely" ? "primary" : "plain"} disabled={busy} onClick={() => onPlace({ kind: "left" })}>
+        ยืนยัน ออกจาก ER แล้ว
+      </Button>
+      <p className="text-sm text-live-soft">
+        {tile.bed ? `${placeName(tile.bed)} ว่าง ` : ""}ชื่อออกจากทุกจอ และเวลารอหยุดตอนที่กด
+      </p>
+    </Section>
+  );
+}
+
+/** For somebody confirmed as gone by mistake. */
+function WayBack({ enc, detail, busy, onPlace }: Props & { detail: CaseDetail | null }) {
+  const places = (detail?.history ?? []).flatMap(({ at, op }) => (op.type === "place" ? [{ at, placement: op.placement }] : []));
+  const last = places.findLast(({ placement }) => placement.kind === "bed" || placement.kind === "waiting")?.placement;
+  const leftAt = places.findLast(({ placement }) => placement.kind === "left")?.at;
+  return (
+    <Section title="ออกจาก ER แล้ว" note={leftAt ? `หยุดเวลาที่ ${clockTime(Date.parse(leftAt))} น.` : undefined}>
+      <p className="text-live-soft">
+        {last?.kind === "bed" ? `${placeName(last.bed)} ว่างแล้ว ` : ""}
+        ถ้ากดผิดคน แก้ได้ตรงนี้ เวลาจะนับต่อจากเวลาที่มาถึง
+      </p>
+      {last ? (
+        <Button disabled={busy} onClick={() => onPlace(last)}>
+          กดผิด {last.kind === "bed" ? `กลับ${placeName(last.bed)}` : "ยังนั่งรออยู่"}
+        </Button>
+      ) : null}
+      {/* Without a place, iMed's word that they left would take them off again. */}
+      {enc.reportedLeft ? null : (
+        <Button disabled={busy} onClick={() => onPlace({ kind: "none" })}>
+          กดผิด ยังอยู่ใน ER ที่อื่น
+        </Button>
+      )}
+    </Section>
   );
 }
 
@@ -187,6 +261,12 @@ function AskBed({ tile, busy, freeBeds, onMove, onPlace }: Props) {
 function Actions({ tile, busy, choosing, onMove, onCancelMove, onQuestion, onClose }: Props) {
   return (
     <>
+      {/* With an order to leave, the box itself asks. */}
+      {choosing || tile.leaving ? null : (
+        <Button disabled={busy} onClick={() => onQuestion({ about: "left" })}>
+          ออกจาก ER แล้ว
+        </Button>
+      )}
       {tile.unplaced && !choosing ? (
         <Button onClick={onClose}>ระบุทีหลัง</Button>
       ) : (
@@ -194,13 +274,7 @@ function Actions({ tile, busy, choosing, onMove, onCancelMove, onQuestion, onClo
           {choosing ? "กำลังเลือกเตียง" : tile.bed ? "ย้ายเตียง" : "ลงเตียง"}
         </Button>
       )}
-      {choosing ? (
-        <Button onClick={onCancelMove}>ยกเลิก ไม่ย้ายแล้ว</Button>
-      ) : (
-        <Button disabled={busy} onClick={() => onQuestion({ about: "left" })}>
-          ออกจาก ER แล้ว
-        </Button>
-      )}
+      {choosing ? <Button onClick={onCancelMove}>ยกเลิก ไม่ย้ายแล้ว</Button> : null}
     </>
   );
 }
@@ -213,7 +287,7 @@ function Ask({ question, name, enc, tile, occupant, busy, onTake, onPlace, onQue
       <Section title={`${name} ออกจาก ER แล้วใช่ไหม`} urgent>
         <p className="text-live-soft">
           {enc.dispositionAt ? "" : NO_DISPOSITION}
-          เวลาใน ER จะหยุดนับตอนนี้ จนกว่า iMed จะลงเวลาออกจริง
+          ชื่อจะออกจากทุกจอ และเวลาใน ER หยุดนับตอนนี้
         </p>
         <Button tone="primary" disabled={busy} onClick={() => onPlace({ kind: "left" })}>
           ออกแล้ว
@@ -228,7 +302,7 @@ function Ask({ question, name, enc, tile, occupant, busy, onTake, onPlace, onQue
     return (
       <Section title={`${other} (${placeName(bed)}) ออกจาก ER แล้วใช่ไหม`} urgent>
         <p className="text-live-soft">
-          {occupant && !occupant.enc.dispositionAt ? NO_DISPOSITION : ""}
+          {occupant && !occupant.tile.leaving ? NO_DISPOSITION : ""}
           เวลาใน ER ของ {other} จะหยุดนับตอนนี้ แล้ว {tile.displayName} ลง{placeName(bed)} แทน
         </p>
         <Button tone="primary" disabled={busy} onClick={() => onTake("left")}>
@@ -296,10 +370,19 @@ function Tasks({ tile, busy, send }: Pick<Props, "tile" | "busy" | "send">) {
       {rows.length === 0 && !drop ? (
         <p className="text-live-soft">ไม่มีงานที่ใกล้ครบหรือเกินเวลา ({tile.phase})</p>
       ) : null}
-      {tile.upcoming[0] ? (
-        <p className="text-sm text-live-soft">
-          ถัดไป {tile.upcoming[0].action} · {countdown(tile.upcoming[0].clock)} น.
-        </p>
+      {tile.upcoming.length > 0 ? (
+        <ul className="border-t border-live-line pt-1 text-[0.9375rem] text-live-soft">
+          {tile.upcoming.map((task) => (
+            <li key={task.key} className="flex items-baseline gap-2 py-0.5">
+              <span className="min-w-0 flex-1">
+                ถัดไป <span className="text-live-ink">{task.action}</span> · {task.owner}
+              </span>
+              <span className="whitespace-nowrap tabular-nums">
+                {countdown(task.clock)} น. (ครบ {clockTime(task.clock.dueAt)})
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : null}
     </Section>
   );
@@ -399,49 +482,66 @@ function PlanForm({ saved, draft, busy, onDraft, send }: Pick<Props, "draft" | "
   );
 }
 
-/** Read only: what iMed says, and what was recorded here. */
-function Facts({ enc, tile, detail }: { enc: BoardEncounter; tile: Tile; detail: CaseDetail | null }) {
+function Guideline({ enc, tile }: { enc: BoardEncounter; tile: Tile }) {
+  if (!enc.pathway || !tile.pathway) return null;
+  const columns = PATHWAY_COLUMNS[enc.pathway.kind];
   return (
-    <>
-      {tile.pathway ? (
-        <Section title={`Guideline ${PATHWAY_LABELS[tile.pathway].title}`} note="จาก iMed · ✓ ✕ = นาทีที่ใช้">
-          <table className="w-full text-[0.9375rem]">
-            <tbody>
-              {tile.steps.map((step) => {
-                const column = PATHWAY_COLUMNS[enc.pathway!.kind].find(({ key }) => key === step.key);
-                return (
-                  <tr key={step.key} className="border-t border-live-line first:border-t-0">
-                    <th className="py-0.5 text-left font-semibold">{column?.label}</th>
-                    <td className="text-sm text-live-soft">
-                      {step.clock ? `เป้า ${step.clock.targetMinutes} น.` : "ไม่ต้องทำ"}
-                      {step.clock && column?.target.origin === "local" ? "*" : ""}
-                    </td>
-                    <td className="text-sm text-live-soft">
-                      {step.clock ? `ครบ ${clockTime(step.clock.dueAt)}` : ""}
-                    </td>
-                    <td className="text-right">
-                      <StepCell step={step} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Section>
-      ) : null}
-      <Section title="ลำดับเวลา" note={`VN ${enc.id} · จาก iMed`}>
-        <Timeline rows={timeline(enc)} />
-      </Section>
-      {detail && detail.history.length > 0 ? (
-        <Section title="บันทึกของ incharge">
-          <Timeline
-            rows={[...detail.history]
-              .reverse()
-              .map(({ at, by, op }) => ({ at, text: `${describe(op)} · ${by}` }))}
-          />
-        </Section>
-      ) : null}
-    </>
+    <Section title={`Guideline ${PATHWAY_LABELS[tile.pathway].title}`} note="จาก iMed · ✓ ✕ = นาทีที่ใช้">
+      <table className="w-full text-[0.9375rem]">
+        <tbody>
+          {tile.steps.map((step) => {
+            const column = columns.find(({ key }) => key === step.key);
+            return (
+              <tr key={step.key} className="border-t border-live-line first:border-t-0">
+                <th className="py-1 text-left font-semibold">{column?.label}</th>
+                <td className="text-sm text-live-soft">
+                  {step.clock ? `เป้า ${step.clock.targetMinutes} น.` : "ไม่ต้องทำ"}
+                  {step.clock && column?.target.origin === "local" ? "*" : ""}
+                </td>
+                <td className="text-sm text-live-soft">{step.clock ? `ครบ ${clockTime(step.clock.dueAt)}` : ""}</td>
+                <td className="text-right">
+                  <StepCell step={step} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </Section>
+  );
+}
+
+/** What was ordered and what is still awaited, the awaited first. */
+function Orders({ enc, now }: { enc: BoardEncounter; now: number }) {
+  const clocks = new Map(slaClocks(enc, now).map(({ id, clock }) => [id, clock]));
+  const rows = enc.orders
+    .map((order) => ({ order, clock: clocks.get(`order:${order.id}`)! }))
+    .sort(
+      (a, b) =>
+        Number(a.order.completedAt !== null) - Number(b.order.completedAt !== null) || a.clock.dueAt - b.clock.dueAt
+    );
+  return (
+    <Section title="Lab, X-ray, CT, consult" note="จาก iMed">
+      {rows.length === 0 ? <p className="text-live-soft">ไม่มีรายการ</p> : null}
+      <ul className="text-[0.9375rem]">
+        {rows.map(({ order, clock }) => (
+          <li key={order.id} className="flex items-center gap-3 border-t border-live-line py-1 first:border-t-0">
+            <span className="min-w-0 flex-1 font-semibold">{order.label}</span>
+            <span className="text-sm whitespace-nowrap text-live-soft">สั่ง {clockTime(Date.parse(order.orderedAt))}</span>
+            {order.completedAt ? (
+              <span className="text-sm whitespace-nowrap text-live-soft">
+                <span className={clock.status === "met" ? "text-live-ok" : "text-live-missed"}>
+                  {clock.status === "met" ? "✓" : "✕"}
+                </span>{" "}
+                ได้ {clockTime(Date.parse(order.completedAt))} · {Math.round(clock.elapsedMinutes)} น.
+              </span>
+            ) : (
+              <Chip clock={clock} small />
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
 
@@ -465,21 +565,14 @@ function Timeline({ rows }: { rows: TimelineRow[] }) {
   );
 }
 
-const DISPOSITIONS = { admit: "สั่ง admit", observe: "สั่งย้ายไป Obs", discharge: "สั่งกลับบ้าน", refer: "สั่งส่งต่อ" };
-
 function timeline(enc: BoardEncounter): TimelineRow[] {
   const rows: { at: string | null; text: string }[] = [
     { at: enc.arrivedAt, text: "มาถึง ER" },
     { at: enc.triagedAt, text: `คัดกรอง${enc.esi ? ` ESI ${enc.previousEsi ?? enc.esi}` : ""}` },
     { at: enc.doctorSeenAt, text: "พบแพทย์" },
-    ...enc.orders.flatMap((order) => [
-      { at: order.orderedAt, text: `สั่ง ${order.label}` },
-      { at: order.completedAt, text: `เสร็จ ${order.label}` },
-    ]),
-    {
-      at: enc.dispositionAt,
-      text: `${enc.disposition ? DISPOSITIONS[enc.disposition] : "ตัดสินใจแล้ว"} ${enc.destination ?? ""}`.trim(),
-    },
+    ...(enc.pathway?.kind === "head_injury" ? enc.pathway.gcs.map(({ at, score }) => ({ at, text: `GCS ${score}` })) : []),
+    { at: enc.dispositionAt, text: dispositionOf(enc) },
+    { at: enc.reportedLeft?.at ?? null, text: "iMed ลงว่าออกจาก ER" },
   ];
   return rows
     .filter((row): row is TimelineRow => row.at !== null)

@@ -39,6 +39,8 @@ interface Scripted {
   orders?: ScriptedOrder[];
   disposition?: { at: At; kind: "admit" | "observe" | "discharge" | "refer"; to?: string };
   departed?: At;
+  /** Nobody has confirmed that they left, so they keep their bed. Otherwise the script does it. */
+  unconfirmed?: true;
   pathway?: ScriptedPathway;
 }
 
@@ -156,7 +158,7 @@ const ACTIVE: Scripted[] = [
       kind: "sepsis", from: -131, likelihood: "probable",
       lactate: -112, lactateValue: 2.6, lactateRepeat: -14, culture: -52, antibiotic: -58,
     },
-    disposition: { at: -38, kind: "admit", to: "Med ชาย" }, departed: 17,
+    disposition: { at: -38, kind: "admit", to: "Med ชาย" }, departed: 17, unconfirmed: true,
   },
   {
     id: "SIM-08", hn: "630077120", name: "นางลำไย ดวงจันทร์", sex: "F", age: 54,
@@ -229,7 +231,8 @@ const ACTIVE: Scripted[] = [
     id: "SIM-16", hn: "600029954", name: "นายมานพ คงทน", sex: "M", age: 38,
     complaint: "มีดบาดมือ เย็บแล้ว", arrived: -88, triaged: -85, esi: 4,
     doctor: -52,
-    disposition: { at: -9, kind: "discharge" }, departed: 10,
+    // Sent to the cashier, and iMed closes the visit only after they have paid.
+    disposition: { at: -9, kind: "discharge" }, departed: 24,
   },
   {
     id: "SIM-17", hn: "670045583", name: "นางวันดี เจริญสุข", sex: "F", age: 67,
@@ -492,8 +495,9 @@ export function simulatedFeed(now: Date): LiveFeed {
       ...present.filter(left).map((s) => toEncounter(s, t, suffix)),
     ],
     demoPlacements: Object.fromEntries(
-      inEr.flatMap(({ id, place }): [string, Placement][] => {
-        if (!place || !t.has(place.at)) return [];
+      present.flatMap((s): [string, Placement][] => {
+        const { id, place } = s;
+        if (!place || !t.has(place.at) || (left(s) && !s.unconfirmed)) return [];
         const placement: Placement = place.bed ? { kind: "bed", bed: place.bed } : { kind: "waiting" };
         return [[id + suffix, placement]];
       })
