@@ -12,7 +12,7 @@ const TITLES: Partial<Record<ViewKey, string>> = {
   unplaced: "ยังไม่ระบุเตียง",
   opd: "ตรวจที่ OPD หน้า ER (ESI 4–5)",
   act: "ต้องทำตอนนี้",
-  long_stay: "อยู่ใน ER เกิน 4 ชั่วโมง",
+  long_stay: "อยู่เกิน 4 ชั่วโมงนับจากมาถึง",
   esi2: "ESI 2 ออกจาก ER ใน 120 นาที",
 };
 

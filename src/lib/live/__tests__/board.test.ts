@@ -139,6 +139,11 @@ describe("ESI 4 seen at the OPD in front of the ER", () => {
     assert.ok(board.queue.some((t) => t.id === "minor" && t.tasks[0].clock.status === "overdue"));
   });
 
+  it("shows up when forgotten there for over 4 hours", () => {
+    assert.equal(buildBoard([minor()], ms(239)).census.longStay, 0);
+    assert.equal(buildBoard([minor()], ms(241)).census.longStay, 1);
+  });
+
   it("needs a bed at once when re-triaged upward", () => {
     const board = buildBoard([minor({ esi: 2, previousEsi: 4 })], ms(20));
     assert.deepEqual(board.opd, []);

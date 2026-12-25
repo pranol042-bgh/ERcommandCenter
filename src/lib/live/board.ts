@@ -83,7 +83,7 @@ export interface Board {
   occupiedExtraBeds: number;
   /** Everyone in the ER without a recognised bed, so nobody can drop off the screen. */
   unbedded: Tile[];
-  /** At the OPD in front of the ER. Still timed, but not in the ER census. */
+  /** At the OPD in front of the ER: the ER team's patients, but not in the room. */
   opd: Tile[];
   /** Patients with something to act on, most urgent first. */
   queue: Tile[];
@@ -271,7 +271,8 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
       total: inEr.length,
       awaitingTriage: encounters.filter((e) => !e.triagedAt).length,
       boarding: encounters.filter((e) => e.disposition === "admit" && e.dispositionAt).length,
-      longStay: inEr.filter((t) => t.stayMinutes > LONG_STAY_MINUTES).length,
+      // The ER team looks after the OPD patients too, so one forgotten there counts.
+      longStay: tiles.filter((t) => t.stayMinutes > LONG_STAY_MINUTES).length,
     },
   };
 }

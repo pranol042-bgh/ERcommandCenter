@@ -25,6 +25,14 @@ describe("overview drill-down", () => {
     assert.equal(ids("act").length, board.queue.length);
   });
 
+  it("finds a patient forgotten at the OPD in front of the ER", () => {
+    const later = T0 + 300 * 60_000;
+    const forgotten = [patient({ id: "opd", bed: null, esi: 4 })];
+    const late = buildBoard(forgotten, later);
+    const found = (view: "all" | "opd" | "long_stay") => tilesFor(view, late, forgotten, later).length;
+    assert.deepEqual([found("all"), found("opd"), found("long_stay")], [0, 1, 1]);
+  });
+
   it("lists by bed with bedless patients on top", () => {
     const order = byBed(board.tiles).map((tile) => tile.id);
     assert.deepEqual(order.slice(2), ["red", "green"]);

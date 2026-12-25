@@ -51,7 +51,7 @@ export function tilesFor(
     case "esi2":
       return board.esi2;
     case "long_stay":
-      return inEr.filter((tile) => tile.stayMinutes > LONG_STAY_MINUTES);
+      return board.tiles.filter((tile) => tile.stayMinutes > LONG_STAY_MINUTES);
     case "acs":
     case "sepsis":
     case "head_injury":

@@ -45,8 +45,9 @@ export const FLOOR_PLAN: readonly (readonly string[])[] = [
 ];
 
 /**
- * Seen at the OPD in front of the ER once triaged, so no bed is asked for. The
- * hospital named ESI 4; ESI 5 is included because it is less urgent still.
+ * Seen at the OPD in front of the ER once triaged, so no bed is asked for. They
+ * stay the ER team's patients, with the same time targets. The hospital named
+ * ESI 4; ESI 5 is included because it is less urgent still.
  */
 export const OPD_ESI: readonly Esi[] = [4, 5];
 
