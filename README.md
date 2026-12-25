@@ -1,11 +1,10 @@
 # BPK ER Command Center
 
-Three screens in one app:
+Two screens in one app:
 
 | Path | For | Data |
 |---|---|---|
 | `/er/live` | Charge nurse, on a wall TV | Real time, one screen, every bed. **Simulated patients** until iMed is connected |
-| `/er/obs` | Observation unit nurses, on a wall TV | Same live feed: patients moved from the ER, and those on their way |
 | `/er` | ER head, morning review | Yesterday's report |
 
 **The live board has its own guide: [`docs/live-board.md`](docs/live-board.md)**

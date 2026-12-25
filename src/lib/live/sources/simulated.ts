@@ -37,8 +37,6 @@ interface Scripted {
   orders?: ScriptedOrder[];
   disposition?: { at: At; kind: "admit" | "observe" | "discharge" | "refer"; to?: string };
   departed?: At;
-  /** Bed in the observation unit, from the moment the patient leaves the ER. */
-  obs?: { bed: string; ended?: At };
   pathway?: ScriptedPathway;
 }
 
@@ -211,7 +209,7 @@ const ACTIVE: Scripted[] = [
       { type: "lab", label: "Electrolyte", ordered: -70, done: -28 },
       { type: "ct", label: "CT brain", ordered: -66, done: 13 },
     ],
-    disposition: { at: 16, kind: "observe" }, departed: 26, obs: { bed: "O7" },
+    disposition: { at: 16, kind: "observe" }, departed: 26,
   },
   {
     id: "SIM-G1", hn: "680034415", name: "นายก้องภพ ชูใจ", sex: "M", age: 22,
@@ -261,66 +259,6 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-N2", hn: "680057710", name: "นางเพ็ญศรี วารี", sex: "F", age: 48,
     complaint: "ลงทะเบียนแล้ว", arrived: 20, triaged: 23, esi: 3,
-  },
-];
-
-/** Already moved from the ER to the observation unit when the loop starts. */
-const OBSERVED: Scripted[] = [
-  {
-    id: "SIM-O1", hn: "650071182", name: "นายพีระ สุขสันต์", sex: "M", age: 29,
-    complaint: "MC ล้ม สลบไม่ถึง 5 นาที", arrived: -215, triaged: -212, esi: 2, doctor: -205,
-    pathway: {
-      kind: "head_injury", from: -212, injured: -260, risk: -205, ctUrgency: "within_8h",
-      ct: -160, report: -125,
-      gcs: [[-208, 15], [-178, 15], [-148, 15], [-118, 15], [-88, 15], [-29, 15]],
-    },
-    disposition: { at: -122, kind: "observe" }, departed: -112, obs: { bed: "O1" },
-  },
-  {
-    // Deteriorating: GCS fell from 15 to 13 at the last round.
-    id: "SIM-O2", hn: "560093310", name: "นางสมพร จันทร์เพ็ญ", sex: "F", age: 68,
-    complaint: "ล้มในห้องน้ำ จำเหตุการณ์ไม่ได้", arrived: -190, triaged: -187, esi: 3, doctor: -165,
-    pathway: {
-      kind: "head_injury", from: -187, injured: -240, risk: -165, ctUrgency: "within_8h",
-      ct: -130, report: -95,
-      gcs: [[-184, 15], [-154, 15], [-124, 15], [-94, 15], [-64, 15], [-3, 13]],
-    },
-    disposition: { at: -84, kind: "observe" }, departed: -70, obs: { bed: "O2" },
-  },
-  {
-    // The half-hourly round is late until minute 3.
-    id: "SIM-O3", hn: "670048829", name: "นายเกรียงไกร พงษ์ดี", sex: "M", age: 35,
-    complaint: "ถูกทำร้าย ศีรษะโน ดื่มสุรา", arrived: -160, triaged: -157, esi: 3, doctor: -138,
-    pathway: {
-      kind: "head_injury", from: -157, injured: -200, risk: -138, ctUrgency: "within_1h",
-      ct: -92, report: -80,
-      gcs: [[-155, 14], [-126, 14], [-97, 14], [-67, 14], [-37, 14], [3, 14]],
-    },
-    disposition: { at: -78, kind: "observe" }, departed: -70, obs: { bed: "O3" },
-  },
-  {
-    id: "SIM-O4", hn: "610015546", name: "นางรัตนา ภู่ทอง", sex: "F", age: 61,
-    complaint: "ไข้หนาวสั่น ปวดหลัง", arrived: -200, triaged: -197, esi: 3, doctor: -172,
-    pathway: {
-      kind: "sepsis", from: -172, likelihood: "possible",
-      lactate: -125, lactateValue: 2.4, lactateRepeat: 9, culture: -122, antibiotic: -90,
-    },
-    disposition: { at: -66, kind: "observe" }, departed: -50, obs: { bed: "O4" },
-  },
-  {
-    id: "SIM-O5", hn: "590062207", name: "นายวรพจน์ นาคสุข", sex: "M", age: 55,
-    complaint: "แน่นหน้าอก หายแล้ว", arrived: -140, triaged: -137, esi: 2, doctor: -131,
-    pathway: { kind: "acs", variant: "nste", ecg: -134, aspirin: -120, sampled: -112, troponin: -85, repeat: 13 },
-    orders: [
-      { type: "lab", label: "Troponin", ordered: -114, done: -85 },
-      { type: "lab", label: "Troponin ซ้ำ", ordered: 12 },
-    ],
-    disposition: { at: -45, kind: "observe" }, departed: -35, obs: { bed: "O5" },
-  },
-  {
-    id: "SIM-O6", hn: "690030918", name: "นางสาวชลธิชา ใจงาม", sex: "F", age: 19,
-    complaint: "หอบหืด พ่นยาแล้วดีขึ้น", arrived: -180, triaged: -178, esi: 2, doctor: -172,
-    disposition: { at: -90, kind: "observe" }, departed: -80, obs: { bed: "O6", ended: 22 },
   },
 ];
 
@@ -396,7 +334,7 @@ function toEncounter(s: Scripted, t: Timeline): EncounterInput {
     sex: s.sex ?? null,
     age: s.age ?? null,
     complaint: s.complaint,
-    bed: s.obs && t.has(s.departed) ? s.obs.bed : s.bed && t.has(s.bed.at) ? s.bed.id : null,
+    bed: s.bed && t.has(s.bed.at) ? s.bed.id : null,
     esi: triaged ? (retriaged?.esi ?? s.esi) : null,
     previousEsi: retriaged ? s.esi : null,
     arrivedAt: t.iso(s.arrived),
@@ -407,7 +345,6 @@ function toEncounter(s: Scripted, t: Timeline): EncounterInput {
     disposition: disposed?.kind ?? null,
     destination: disposed?.to ?? null,
     departedAt: t.seen(s.departed),
-    observationEndedAt: t.seen(s.obs?.ended),
     orders: (s.orders ?? [])
       .filter((o) => t.has(o.ordered))
       .map((o, i) => ({
@@ -538,9 +475,8 @@ export function simulatedFeed(now: Date): LiveFeed {
   const loopStart = Math.floor(now.getTime() / (LOOP_MINUTES * MINUTE)) * LOOP_MINUTES * MINUTE;
   const elapsed = (now.getTime() - loopStart) / MINUTE;
   const t = timeline(loopStart, elapsed);
-  const present = [...ACTIVE, ...OBSERVED].filter((s) => t.has(s.arrived));
-  /** Out of both the ER and observation. */
-  const left = (s: Scripted) => t.has(s.departed) && (!s.obs || t.has(s.obs.ended));
+  const present = ACTIVE.filter((s) => t.has(s.arrived));
+  const left = (s: Scripted) => t.has(s.departed);
   return {
     observedAt: now.toISOString(),
     active: present.filter((s) => !left(s)).map((s) => toEncounter(s, t)),

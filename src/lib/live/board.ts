@@ -41,9 +41,7 @@ export interface Tile {
   pathway: PathwayKind | null;
   steps: StepResult[];
   tasks: Task[];
-  /** Work not yet pressing: guideline care first, then nearest due. */
-  upcoming: Task[];
-  /** The first of `upcoming`, shown when nothing is urgent. */
+  /** What comes next when nothing is urgent: guideline care first, then nearest due. */
   next: Task | null;
   gcsDrop: { from: number; to: number } | null;
   /** Minutes between triage happening and being saved, when notably late. */
@@ -73,8 +71,7 @@ export interface Board {
 function phaseOf(enc: ClinicalEncounter): { label: string; owner: Owner } {
   if (!enc.triagedAt) return { label: "รอคัดกรอง", owner: "พยาบาล" };
   if (!enc.doctorSeenAt) return { label: "รอแพทย์ตรวจ", owner: "แพทย์" };
-  const inObservation = enc.disposition === "observe" && enc.departedAt !== null;
-  if (enc.dispositionAt && !inObservation) {
+  if (enc.dispositionAt) {
     if (enc.disposition === "admit") {
       return { label: `รอขึ้น ${enc.destination ?? "หอผู้ป่วย"}`, owner: "หอผู้ป่วย" };
     }
@@ -92,7 +89,6 @@ function phaseOf(enc: ClinicalEncounter): { label: string; owner: Owner } {
     const names = open.slice(0, 2).map((o) => o.label).join(", ");
     return { label: `รอ ${names}${open.length > 2 ? ` +${open.length - 2}` : ""}`, owner };
   }
-  if (inObservation) return { label: "สังเกตอาการ", owner: "พยาบาล" };
   return { label: "รอแพทย์ตัดสินใจ", owner: "แพทย์" };
 }
 
@@ -145,7 +141,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     });
   }
   const tasks = running.filter((t) => needsAttention(t.clock.status)).sort(compareTasks);
-  const upcoming = running
+  const [next = null] = running
     .filter((t) => t.clock.status === "pending" && t.rank !== 2)
     .sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
 
@@ -171,14 +167,13 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     pathway: enc.pathway?.kind ?? null,
     steps,
     tasks,
-    upcoming,
-    next: upcoming[0] ?? null,
+    next,
     gcsDrop: gcsDrop(enc),
     lateEntryMinutes: entryDelay >= LATE_ENTRY_MINUTES ? Math.round(entryDelay) : null,
   };
 }
 
-export function compareTiles(a: Tile, b: Tile): number {
+function compareTiles(a: Tile, b: Tile): number {
   if (a.tasks.length && b.tasks.length) return compareTasks(a.tasks[0], b.tasks[0]);
   if (a.tasks.length !== b.tasks.length) return b.tasks.length - a.tasks.length;
   return (a.esi ?? 0) - (b.esi ?? 0) || b.stayMinutes - a.stayMinutes;

@@ -40,7 +40,7 @@ describe("LiveService", () => {
     assert.equal(snapshot.rejected, 1);
   });
 
-  it("moves a patient to the observation screen and still counts them in the KPI", async () => {
+  it("takes a patient who moved to observation off the board but keeps them in the KPI", async () => {
     const moved = { ...row, esi: 2, disposition: "observe", departedAt: at(100) };
     const service = new LiveService(
       source(async () => ({
@@ -49,17 +49,15 @@ describe("LiveService", () => {
           { ...row, id: "still here", arrivedAt: at(1490) },
           { ...moved, id: "moved today" },
           { ...moved, id: "moved over 24 h ago", departedAt: at(50) },
-          { ...moved, id: "went home from obs", observationEndedAt: at(400) },
         ],
         closed: [],
       })),
       () => new Date(T0 + 1500 * 60_000)
     );
-    const { encounters, observation, stats } = await service.current();
+    const { encounters, stats } = await service.current();
     assert.deepEqual(encounters.map((e) => e.id), ["still here"]);
-    assert.deepEqual(observation.map((e) => e.id), ["moved today", "moved over 24 h ago"]);
-    assert.deepEqual(stats.esi2, { met: 2, total: 2 });
-    assert.equal(stats.esi2ToObservation, 2);
+    assert.deepEqual(stats.esi2, { met: 1, total: 1 });
+    assert.equal(stats.esi2ToObservation, 1);
   });
 
   it("keeps the last patients on failure, with their original data time", async () => {

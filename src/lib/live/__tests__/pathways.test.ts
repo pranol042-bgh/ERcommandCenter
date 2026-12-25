@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { EncounterInput } from "@/types/er-live";
-import { evaluatePathway, neuroObsInterval } from "../pathways";
+import { evaluatePathway, gcsDrop, neuroObsInterval } from "../pathways";
 import { at, ms, patient } from "./helpers";
 
 type PathwayInput = NonNullable<EncounterInput["pathway"]>;
@@ -131,6 +131,14 @@ describe("Head injury", () => {
     const gcs = (second: number) => ({ gcs: [{ at: at(3), score: 14 }, { at: at(second), score: 14 }] });
     assert.equal(step(head(gcs(37)), "neuro_obs", 40).violation, undefined);
     assert.ok(step(head(gcs(39)), "neuro_obs", 40).violation);
+  });
+
+  it("flags a GCS below the best so far, whatever order the readings arrive in", () => {
+    const drop = (pairs: [number, number][]) =>
+      gcsDrop(patient({ pathway: head({ gcs: pairs.map(([m, score]) => ({ at: at(m), score })) }) }));
+    assert.deepEqual(drop([[65, 13], [5, 15], [35, 15]]), { from: 15, to: 13 });
+    assert.equal(drop([[5, 13], [35, 14], [65, 14]]), null);
+    assert.equal(drop([]), null);
   });
 
   it("asks for neurosurgery only after a positive CT report", () => {

@@ -14,24 +14,6 @@ export function EsiBadge({ esi }: { esi: Tile["esi"] }) {
   return <span className={`rounded px-1.5 text-sm font-bold whitespace-nowrap ${tone}`}>ESI {esi}</span>;
 }
 
-export function PathwayTag({ pathway }: { pathway: Tile["pathway"] }) {
-  if (!pathway) return null;
-  return (
-    <span className="rounded bg-live-raised px-1.5 text-sm font-bold text-live-accent">
-      {PATHWAY_LABELS[pathway].tag}
-    </span>
-  );
-}
-
-export function GcsDropBadge({ drop }: { drop: Tile["gcsDrop"] }) {
-  if (!drop) return null;
-  return (
-    <span className="shrink-0 rounded bg-live-over px-1.5 text-sm font-bold whitespace-nowrap text-white">
-      GCS ลด {drop.from}→{drop.to}
-    </span>
-  );
-}
-
 export function PatientLine({ tile }: { tile: Tile }) {
   const sex = tile.sex === "M" ? "ช" : tile.sex === "F" ? "ญ" : "";
   const who = [tile.displayName, `${sex} ${tile.age ?? ""}`.trim(), tile.complaint].filter(Boolean);
@@ -65,7 +47,11 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
       <div className="flex items-center gap-2">
         <span className="text-2xl font-bold leading-tight">{id}</span>
         <EsiBadge esi={tile.esi} />
-        <PathwayTag pathway={tile.pathway} />
+        {tile.pathway ? (
+          <span className="rounded bg-live-raised px-1.5 text-sm font-bold text-live-accent">
+            {PATHWAY_LABELS[tile.pathway].tag}
+          </span>
+        ) : null}
         <span className="ml-auto text-2xl font-bold leading-tight tabular-nums">{stay(tile.stayMinutes)}</span>
       </div>
 
@@ -74,7 +60,11 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
         {tile.temporary ? <Flag>ยังไม่มี HN</Flag> : null}
         {tile.previousEsi ? <Flag>เดิม ESI {tile.previousEsi}</Flag> : null}
         {tile.lateEntryMinutes ? <Flag>คัดกรองลงช้า {tile.lateEntryMinutes} น.</Flag> : null}
-        <GcsDropBadge drop={tile.gcsDrop} />
+        {tile.gcsDrop ? (
+          <span className="shrink-0 rounded bg-live-over px-1.5 text-sm font-bold text-white">
+            GCS ลด {tile.gcsDrop.from}→{tile.gcsDrop.to}
+          </span>
+        ) : null}
         <PatientLine tile={tile} />
       </div>
 

@@ -102,8 +102,6 @@ export const encounterSchema = z.object({
    * counts as leaving (project decision, Dec 2026); the order to move does not.
    */
   departedAt: event,
-  /** When the patient left the observation unit, for whatever destination. */
-  observationEndedAt: event,
   orders: z.array(orderSchema).default([]),
   pathway: pathwaySchema.nullable().default(null),
 });
@@ -160,11 +158,8 @@ export interface LiveSnapshot {
   };
   /** Source rows that failed validation and therefore are NOT on the board. */
   rejected: number;
-  /** Patients in the ER. */
   encounters: BoardEncounter[];
-  /** Patients who moved from the ER to the observation unit and are still there. */
-  observation: BoardEncounter[];
   stats: Stats24h;
 }
 
-export const SNAPSHOT_VERSION = 3;
+export const SNAPSHOT_VERSION = 2;

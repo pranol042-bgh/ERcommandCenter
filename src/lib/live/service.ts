@@ -110,10 +110,7 @@ export class LiveService {
       ]);
       const active = parseRows(feed.active);
       const closed = parseRows(feed.closed);
-      // Patients in observation left the ER but are still being cared for.
-      const observation = active.valid.filter(
-        (e) => e.departedAt && e.disposition === "observe" && !e.observationEndedAt
-      );
+      // A visit can stay open in the HIS after the patient moved to observation.
       const present = active.valid.filter((e) => !e.departedAt);
       const dayAgo = now.getTime() - DAY_MS;
       const left = active.valid.filter((e) => e.departedAt && Date.parse(e.departedAt) >= dayAgo);
@@ -123,7 +120,6 @@ export class LiveService {
         source: { simulated: source.simulated, status: "ok", observedAt: feed.observedAt },
         rejected: active.rejected,
         encounters: present.map(toBoardEncounter),
-        observation: observation.map(toBoardEncounter),
         stats: computeStats(present, [...left, ...closed.valid], now.getTime()),
       };
     } catch (error) {
@@ -141,7 +137,6 @@ export class LiveService {
         },
         rejected: last?.rejected ?? 0,
         encounters: last?.encounters ?? [],
-        observation: last?.observation ?? [],
         stats: last?.stats ?? computeStats([], [], now.getTime()),
       };
     } finally {
