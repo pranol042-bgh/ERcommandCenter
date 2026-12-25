@@ -3,7 +3,7 @@ import type { Tile } from "@/lib/live/board";
 import { PATHWAY_COLUMNS, type StepResult } from "@/lib/live/pathways";
 import { percent } from "@/lib/live/stats";
 import type { PathwayKind, Stats24h } from "@/types/er-live";
-import { BedName } from "./BedTile";
+import { PlaceName } from "./BedBadge";
 
 const ROWS = 4;
 
@@ -62,7 +62,7 @@ export function PathwayPanel({ kind, tiles, stats }: PathwayPanelProps) {
           {tiles.slice(0, ROWS).map((tile) => (
             <tr key={tile.id} className="h-8 border-b border-live-line last:border-b-0">
               <th className="text-left leading-none">
-                <BedName tile={tile} className="text-lg" />
+                <PlaceName tile={tile} className="h-[1.625rem] w-fit min-w-8 px-1" size="text-xl leading-none" small="text-xs leading-none tracking-tight whitespace-nowrap" />
               </th>
               {tile.steps.map((step) => (
                 <td key={step.key} className="px-0.5">

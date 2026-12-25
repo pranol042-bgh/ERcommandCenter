@@ -1,6 +1,7 @@
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import { openGcsDrop, type Tile } from "@/lib/live/board";
-import { bedLabel, countdown, stay } from "@/lib/live/format";
+import { countdown, stay } from "@/lib/live/format";
+import { BedBadge } from "./BedBadge";
 import { TimeChip } from "./TimeChip";
 
 export function EsiBadge({ esi }: { esi: Tile["esi"] }) {
@@ -10,8 +11,9 @@ export function EsiBadge({ esi }: { esi: Tile["esi"] }) {
     );
   }
   // Acuity is shown by weight, not hue: red and amber are reserved for lateness.
-  const tone = esi <= 2 ? "bg-live-ink text-live-page" : "border border-live-line text-live-soft";
-  return <span className={`rounded px-1.5 text-sm font-bold whitespace-nowrap ${tone}`}>ESI {esi}</span>;
+  // Outlined, never filled: a filled block is a bed number.
+  const tone = esi <= 2 ? "border-live-ink text-live-ink" : "border-live-line text-live-soft";
+  return <span className={`rounded border px-1.5 text-sm font-bold whitespace-nowrap ${tone}`}>ESI {esi}</span>;
 }
 
 export function PatientLine({ tile }: { tile: Tile }) {
@@ -20,10 +22,10 @@ export function PatientLine({ tile }: { tile: Tile }) {
   return <span className="truncate">{who.join(" · ")}</span>;
 }
 
-/** A bed in a narrow column. Names longer than a number are set smaller. */
-export function BedName({ tile, className }: { tile: Tile; className: string }) {
-  const label = bedLabel(tile);
-  return <span className={`font-bold whitespace-nowrap ${label.length > 3 ? "!text-sm" : ""} ${className}`}>{label}</span>;
+/** As tall as the two lines beside it. */
+function TileNumber({ id, free = false }: { id: string; free?: boolean }) {
+  const text = id.length > 3 ? "px-1 text-lg leading-tight" : id.length > 1 ? "px-1.5 text-[1.75rem] leading-none" : "text-[2.75rem] leading-none";
+  return <BedBadge label={id} tone={free ? "quiet" : "taken"} className={`h-[3.2rem] min-w-[3.2rem] max-w-[4.5rem] ${text}`} />;
 }
 
 /**
@@ -57,8 +59,8 @@ export function BedTile({ id, occupants, zone, tall = false }: BedTileProps) {
 
   if (!tile) {
     return (
-      <div className="flex items-start justify-between rounded-lg border border-dashed border-live-line px-3 py-2 text-live-faint">
-        <span className="text-2xl font-bold leading-tight">{id}</span>
+      <div className="flex items-start justify-between rounded-lg border border-dashed border-live-line px-3 py-1.5 text-live-faint">
+        <TileNumber id={id} free />
         <span className="pt-1 text-base">ว่าง{zone ? ` · ${zone}` : ""}</span>
       </div>
     );
@@ -68,32 +70,36 @@ export function BedTile({ id, occupants, zone, tall = false }: BedTileProps) {
   const next = tile.upcoming[0];
   return (
     <div className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-l-[0.375rem] px-3 pt-1.5 pb-1.5 ${toneOf(tile)}`}>
-      <div className="flex items-center gap-2">
-        <span className="text-2xl font-bold leading-tight">{id}</span>
-        <EsiBadge esi={tile.esi} />
-        {tile.pathway ? (
-          <span className="rounded bg-live-raised px-1.5 text-sm font-bold text-live-accent">
-            {PATHWAY_LABELS[tile.pathway].tag}
-          </span>
-        ) : null}
-        <span className="ml-auto text-2xl font-bold leading-tight tabular-nums">{stay(tile.stayMinutes)}</span>
-      </div>
+      <div className="flex min-w-0 gap-2.5">
+        <TileNumber id={id} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <EsiBadge esi={tile.esi} />
+            {tile.pathway ? (
+              <span className="rounded bg-live-raised px-1.5 text-sm font-bold text-live-accent">
+                {PATHWAY_LABELS[tile.pathway].tag}
+              </span>
+            ) : null}
+            <span className="ml-auto text-2xl font-bold leading-tight tabular-nums">{stay(tile.stayMinutes)}</span>
+          </div>
 
-      <div className="flex items-center gap-1.5 text-sm leading-normal text-live-soft">
-        {others.length > 0 ? <Flag>ซ้ำเตียง +{others.length}</Flag> : null}
-        {tile.temporary ? <Flag>ยังไม่มี HN</Flag> : null}
-        {tile.previousEsi ? <Flag>เดิม ESI {tile.previousEsi}</Flag> : null}
-        {tile.lateEntryMinutes ? <Flag>คัดกรองลงช้า {tile.lateEntryMinutes} น.</Flag> : null}
-        {tile.gcsDrop ? (
-          <span
-            className={`shrink-0 rounded px-1.5 text-sm font-bold ${
-              tile.gcsDrop.ackedAt ? "border border-live-missed text-live-missed" : "bg-live-over text-white"
-            }`}
-          >
-            {tile.gcsDrop.ackedAt ? "✓ " : ""}GCS ลด {tile.gcsDrop.from}→{tile.gcsDrop.to}
-          </span>
-        ) : null}
-        <PatientLine tile={tile} />
+          <div className="flex items-center gap-1.5 text-sm leading-normal text-live-soft">
+            {others.length > 0 ? <Flag>ซ้ำเตียง +{others.length}</Flag> : null}
+            {tile.temporary ? <Flag>ยังไม่มี HN</Flag> : null}
+            {tile.previousEsi ? <Flag>เดิม ESI {tile.previousEsi}</Flag> : null}
+            {tile.lateEntryMinutes ? <Flag>คัดกรองลงช้า {tile.lateEntryMinutes} น.</Flag> : null}
+            {tile.gcsDrop ? (
+              <span
+                className={`shrink-0 rounded px-1.5 text-sm font-bold ${
+                  tile.gcsDrop.ackedAt ? "border border-live-missed text-live-missed" : "bg-live-over text-white"
+                }`}
+              >
+                {tile.gcsDrop.ackedAt ? "✓ " : ""}GCS ลด {tile.gcsDrop.from}→{tile.gcsDrop.to}
+              </span>
+            ) : null}
+            <PatientLine tile={tile} />
+          </div>
+        </div>
       </div>
 
       <div className="mt-auto truncate text-lg leading-normal font-semibold">
@@ -131,7 +137,7 @@ export function SlimBedTile({ id, occupants }: { id: string; occupants: Tile[] }
   if (!tile) {
     return (
       <div className="flex items-center justify-between rounded-lg border border-dashed border-live-line px-3 text-live-faint">
-        <span className="text-xl font-bold">{id}</span>
+        <BedBadge label={id} tone="quiet" className="h-9 px-2 text-xl" />
         <span className="text-base">ว่าง</span>
       </div>
     );
@@ -140,7 +146,7 @@ export function SlimBedTile({ id, occupants }: { id: string; occupants: Tile[] }
   return (
     <div className={`flex min-w-0 flex-col justify-center rounded-lg border-l-[0.375rem] px-3 ${toneOf(tile)}`}>
       <div className="flex items-center gap-2 leading-tight">
-        <span className="shrink-0 text-lg font-bold">{id}</span>
+        <BedBadge label={id} className="px-1.5 text-lg leading-6" />
         <EsiBadge esi={tile.esi} />
         <span className="flex min-w-0 flex-1 text-sm text-live-soft">
           <PatientLine tile={tile} />

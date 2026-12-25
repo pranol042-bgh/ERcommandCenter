@@ -22,7 +22,7 @@ export function Box({ place, title, subtitle, actions, onClose, children }: Prop
         {place ? (
           <span
             className={`grid h-13 min-w-13 shrink-0 place-items-center rounded-md px-1.5 text-center leading-tight font-bold ${
-              place.label.length > 3 ? "max-w-16 text-sm" : "text-3xl"
+              place.label.length > 3 ? "max-w-16 text-sm" : "text-4xl"
             } ${place.empty ? "border-2 border-dashed border-live-accent text-live-accent" : "bg-live-ink text-live-page"}`}
           >
             {place.label}

@@ -105,7 +105,7 @@ export function Esi2Card({ tiles, tally, toObservation }: Props) {
                 style={{ left: `${at.left}rem`, top: `${at.lane * LANE_HEIGHT}rem`, width: `${width}rem` }}
               >
                 {/* Boxed, so that bed 3 at 1:06 cannot be read as one number. */}
-                <span className="flex h-full min-w-6 items-center justify-center rounded-l bg-live-page/30 px-1.5 text-base leading-none font-bold">
+                <span className={`flex h-full min-w-6 items-center justify-center rounded-l px-1.5 text-base leading-none font-bold ${tile.bed ? "bg-live-ink text-live-page" : "bg-live-page/30"}`}>
                   {label}
                 </span>
                 <span className="text-sm leading-none font-semibold tabular-nums">{stay(tile.stayMinutes)}</span>

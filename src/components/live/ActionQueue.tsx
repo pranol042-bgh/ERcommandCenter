@@ -1,5 +1,5 @@
 import { isLate, openGcsDrop, type Tile } from "@/lib/live/board";
-import { BedName } from "./BedTile";
+import { PlaceName } from "./BedBadge";
 import { TimeChip } from "./TimeChip";
 
 const QUEUE_ROWS = 9;
@@ -16,7 +16,7 @@ export function ActionQueue({ queue }: { queue: Tile[] }) {
           const drop = openGcsDrop(tile) ? tile.gcsDrop : null;
           return (
             <li key={tile.id} className="flex h-[3.25rem] items-center gap-3 border-t border-live-line">
-              <BedName tile={tile} className="w-16 shrink-0 text-xl" />
+              <PlaceName tile={tile} className="h-10 w-14" size="text-[1.75rem] leading-none" small="text-sm leading-tight" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-lg font-semibold leading-snug">
                   {drop ? (

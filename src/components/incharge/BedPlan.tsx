@@ -1,5 +1,6 @@
 import { BED_ZONES, EXTRA_CELL, FLOOR_PLAN, WAITING_CELL } from "@/config/er-live.config";
-import { EsiBadge, toneOf } from "@/components/live/BedTile";
+import { BedBadge } from "@/components/live/BedBadge";
+import { toneOf } from "@/components/live/BedTile";
 import { inFixedOrder, leadingTask } from "@/lib/incharge/views";
 import { PLAN_CELLS, zoneOf } from "@/lib/live/beds";
 import { isLate, openGcsDrop, type Board, type Tile } from "@/lib/live/board";
@@ -87,12 +88,32 @@ const CELL =
   "relative flex h-full w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-lg px-1.5 pt-1 pb-1.5 text-left max-md:px-1 focus-visible:outline-3 focus-visible:outline-live-accent disabled:cursor-default";
 /** Each cell adapts to its own height and width. */
 const SLOT = "grid min-h-0 min-w-0 [container-type:size]";
+/** Number above, state below; side by side where there is no height for two lines. */
+const SLIM = "justify-center gap-0.5 !py-0 cell-flat:flex-row cell-flat:items-center cell-flat:justify-start cell-flat:gap-1 cell-flat:!px-1";
 const OPEN = "outline-3 outline-live-ink";
 
-function BedNumber({ id }: { id: string }) {
-  const size =
-    id.length > 6 ? "text-[0.9375rem] leading-5" : id.length > 3 ? "pt-0.5 text-[0.8125rem] leading-4" : "text-[1.625rem] leading-none";
-  return <span className={`shrink-0 font-bold whitespace-nowrap ${size}`}>{id}</span>;
+/**
+ * Its size follows the height of the cell, so the number is the largest thing
+ * in it on every screen. Names of beds are longer and take a smaller size.
+ */
+function BedNumber({ id, slim = false, tone }: { id: string; slim?: boolean; tone?: "quiet" | "sunk" }) {
+  const size = slim
+    ? "px-1 text-sm leading-5 cell-flat:h-7 cell-flat:w-9 cell-flat:px-0 cell-flat:text-xs cell-flat:leading-[0.8125rem]"
+    : id.length > 3
+      ? "h-[clamp(1.625rem,30cqh,2.25rem)] px-1 text-[clamp(0.9375rem,17cqw,1.25rem)] leading-none whitespace-nowrap"
+      : id.length > 1
+        ? "h-[clamp(1.625rem,30cqh,2.25rem)] px-1.5 text-2xl leading-none"
+        : "h-[clamp(1.625rem,30cqh,2.5rem)] w-[clamp(1.875rem,min(32cqh,34cqw),2.625rem)] text-[clamp(1.5rem,28cqh,2.25rem)] leading-none";
+  return <BedBadge label={id} tone={tone} className={size} />;
+}
+
+/** Plain text: the only digit in the cell that stands out is the bed. */
+function Esi({ esi }: { esi: Tile["esi"] }) {
+  return (
+    <span className={`text-[0.8125rem] leading-4 whitespace-nowrap ${esi !== null && esi <= 2 ? "font-bold" : "text-live-soft"}`}>
+      ESI {esi ?? "?"}
+    </span>
+  );
 }
 
 const Tag = ({ tone, children }: { tone: string; children: React.ReactNode }) => (
@@ -137,9 +158,9 @@ function BedCell({ id, occupants, shape, dimmed, open, answer, asked = false, di
       <div className={SLOT}>
         <button
           {...common}
-          className={`${CELL} text-live-soft ${open ? OPEN : "outline-2 -outline-offset-2 outline-live-line outline-dashed"} ${dimmed ? "opacity-40" : ""} ${slim ? "justify-center !py-0" : "gap-1"}`}
+          className={`${CELL} text-live-soft ${open ? OPEN : "outline-2 -outline-offset-2 outline-live-line outline-dashed"} ${dimmed ? "[&>*+*]:opacity-30" : ""} ${slim ? `items-start ${SLIM}` : "items-start gap-1"}`}
         >
-          <BedNumber id={id} />
+          <BedNumber id={id} slim={slim} tone="quiet" />
           <span className={`text-sm ${slim ? "leading-4" : ""}`}>ว่าง</span>
         </button>
       </div>
@@ -150,16 +171,16 @@ function BedCell({ id, occupants, shape, dimmed, open, answer, asked = false, di
     <div className={SLOT}>
       <button
         {...common}
-        className={`${CELL} border-l-[0.3125rem] ${toneOf(tile)} ${slim ? "justify-center !py-0" : ""} ${
+        className={`${CELL} border-l-[0.3125rem] ${toneOf(tile)} ${slim ? SLIM : ""} ${
           asked ? "outline-3 outline-live-accent" : open ? OPEN : ""
-        } ${dimmed ? "*:opacity-30" : ""}`}
+        } ${dimmed ? "[&>*+*]:opacity-30" : ""}`}
       >
         <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1 max-md:gap-x-1">
-          <BedNumber id={id} />
+          <BedNumber id={id} slim={slim} tone={dimmed ? "quiet" : undefined} />
           {slim ? (
             <span className="hidden min-w-0 flex-1 truncate text-sm leading-4 cell-wide:block">{tile.displayName}</span>
           ) : (
-            <EsiBadge esi={tile.esi} />
+            <Esi esi={tile.esi} />
           )}
         </span>
         {slim ? null : (
@@ -212,9 +233,9 @@ function TargetCell({ id, shape, target, busy, onPress }: TargetCellProps) {
         data-bed={id}
         disabled={busy}
         onClick={onPress}
-        className={`${CELL} ${suits ? "bg-live-accent text-live-page" : "bg-live-raised ring-2 ring-live-accent ring-inset"} ${shape === "slim" ? "justify-center !py-0" : "gap-1"}`}
+        className={`${CELL} ${suits ? "bg-live-accent text-live-page" : "bg-live-raised ring-2 ring-live-accent ring-inset"} ${shape === "slim" ? `items-start ${SLIM}` : "items-start gap-1"}`}
       >
-        <BedNumber id={id} />
+        <BedNumber id={id} slim={shape === "slim"} tone="sunk" />
         <span className={`text-[0.8125rem] font-bold ${shape === "slim" ? "leading-4" : ""}`}>{target.bed ? "ย้ายมาที่นี่" : "ลงเตียงนี้"}</span>
       </button>
     </div>
@@ -290,7 +311,7 @@ function PersonCard({ tile, hideEsi = false, open, dimmed, onPress }: PersonCard
       } ${open ? OPEN : ""} ${dimmed ? "opacity-40" : ""}`}
     >
       <span className="flex min-w-0 items-center gap-1">
-        {hideEsi ? null : <EsiBadge esi={tile.esi} />}
+        {hideEsi ? null : <Esi esi={tile.esi} />}
         <span className="truncate font-semibold">{tile.displayName}</span>
       </span>
       <span className="flex h-5 min-w-0 items-center gap-1 overflow-hidden">
