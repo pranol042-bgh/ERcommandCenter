@@ -3,33 +3,41 @@ import { describe, it } from "node:test";
 import { buildBoard } from "@/lib/live/board";
 import { patient, T0 } from "@/lib/live/__tests__/helpers";
 import type { Placement } from "@/types/er-ops";
-import { candidatesFor, freeBeds, undoOf } from "../placing";
+import { candidatesFor, freeBeds, positionsAfter, undoOf, type PlaceCommand } from "../placing";
 
 const bed = (name: string): Placement => ({ kind: "bed", bed: name });
 const now = T0 + 20 * 60_000;
 
 describe("taking a move back", () => {
+  const move = (placement: Placement, occupant?: PlaceCommand["occupant"]): PlaceCommand => ({ type: "place", placement, occupant });
+
   it("returns the patient to where they were", () => {
-    assert.deepEqual(undoOf(bed("3"), { type: "place", placement: bed("6") }), { type: "place", placement: bed("3") });
-    assert.deepEqual(undoOf({ kind: "none" }, { type: "place", placement: bed("6") }), {
-      type: "place",
-      placement: { kind: "none" },
-    });
-  });
-
-  it("swaps both patients back", () => {
-    assert.deepEqual(
-      undoOf(bed("3"), { type: "place", placement: bed("6"), occupant: { id: "other", then: "swap" } }),
-      { type: "place", placement: bed("3"), occupant: { id: "other", then: "swap" } }
-    );
-  });
-
-  it("offers nothing when the other patient was sent elsewhere, or somebody left", () => {
-    for (const then of ["none", "left"] as const) {
-      assert.equal(undoOf(bed("3"), { type: "place", placement: bed("6"), occupant: { id: "other", then } }), null);
+    for (const before of [bed("3"), { kind: "none" }, { kind: "waiting" }] as Placement[]) {
+      const [step, ...rest] = undoOf("me", before, move(bed("6")))!;
+      assert.deepEqual([step.id, step.command.placement, rest], ["me", before, []]);
     }
-    assert.equal(undoOf(bed("3"), { type: "place", placement: { kind: "left" } }), null);
-    assert.equal(undoOf({ kind: "left" }, { type: "place", placement: { kind: "none" } }), null);
+  });
+
+  it("swaps both patients back in one command", () => {
+    const swap = move(bed("6"), { id: "other", then: "swap" });
+    assert.deepEqual(undoOf("me", bed("3"), swap), [
+      { id: "me", command: { type: "place", placement: bed("3"), occupant: { id: "other", then: "swap" } } },
+    ]);
+    assert.deepEqual(positionsAfter("me", bed("3"), swap), [["me", bed("6")], ["other", bed("3")]]);
+  });
+
+  it("clears the bed before putting back whoever was sent away from it", () => {
+    for (const then of ["none", "left"] as const) {
+      const sent = move(bed("6"), { id: "other", then });
+      const steps = undoOf("me", { kind: "none" }, sent)!;
+      assert.deepEqual(steps.map(({ id, command }) => [id, command.placement]), [["me", { kind: "none" }], ["other", bed("6")]]);
+      assert.deepEqual(positionsAfter("me", { kind: "none" }, sent)[1], ["other", { kind: then }]);
+    }
+  });
+
+  it("never marks anybody as gone", () => {
+    assert.equal(undoOf("me", bed("3"), move({ kind: "left" })), null);
+    assert.equal(undoOf("me", { kind: "left" }, move({ kind: "none" })), null);
   });
 });
 

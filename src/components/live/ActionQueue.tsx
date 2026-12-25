@@ -1,28 +1,37 @@
-import type { Tile } from "@/lib/live/board";
+import { isLate, openGcsDrop, type Tile } from "@/lib/live/board";
 import { BedName } from "./BedTile";
 import { TimeChip } from "./TimeChip";
 
 const QUEUE_ROWS = 9;
 
 export function ActionQueue({ queue }: { queue: Tile[] }) {
-  const overdue = queue.filter((t) => t.tasks[0].clock.status === "overdue").length;
+  const late = queue.filter(isLate).length;
   return (
     <section className="flex min-h-0 flex-col rounded-lg bg-live-card px-3 py-2">
-      <Heading title="ต้องทำตอนนี้" note={`เกินเวลา ${overdue} · ใกล้ครบ ${queue.length - overdue}`} />
+      <Heading title="ต้องทำตอนนี้" note={`เกิน / GCS ลด ${late} · ใกล้ครบ ${queue.length - late}`} />
       <ol className="flex flex-col">
         {queue.slice(0, QUEUE_ROWS).map((tile) => {
-          const task = tile.tasks[0];
+          // A fall in GCS has no clock of its own, so there may be no task at all.
+          const task = tile.tasks.at(0);
+          const drop = openGcsDrop(tile) ? tile.gcsDrop : null;
           return (
             <li key={tile.id} className="flex h-[3.25rem] items-center gap-3 border-t border-live-line">
               <BedName tile={tile} className="w-16 shrink-0 text-xl" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-lg font-semibold leading-snug">{task.action}</span>
+                <span className="block truncate text-lg font-semibold leading-snug">
+                  {drop ? (
+                    <span className="mr-2 rounded bg-live-over px-1.5 text-base text-white">
+                      GCS ลด {drop.from}→{drop.to}
+                    </span>
+                  ) : null}
+                  {task?.action ?? (drop ? "แจ้งแพทย์" : tile.phase)}
+                </span>
                 <span className="block truncate text-sm leading-snug text-live-soft">
-                  {task.ackedAt ? "✓ ตามแล้ว · " : ""}
-                  {tile.plan ? `→ ${tile.plan.text}` : `${task.owner} · ${tile.displayName}`}
+                  {task?.ackedAt ? "✓ ตามแล้ว · " : ""}
+                  {tile.plan ? `→ ${tile.plan.text}` : [task?.owner, tile.displayName].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              <TimeChip clock={task.clock} extra={tile.tasks.length - 1} />
+              {task ? <TimeChip clock={task.clock} extra={tile.tasks.length - 1} /> : null}
             </li>
           );
         })}

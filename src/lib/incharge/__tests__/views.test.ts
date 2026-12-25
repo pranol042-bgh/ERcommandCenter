@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildBoard } from "@/lib/live/board";
+import { buildBoard, isLate } from "@/lib/live/board";
 import { at, patient, T0 } from "@/lib/live/__tests__/helpers";
-import { actionQueue, isLate, isUnfollowed, pendingIn, tilesFor } from "../views";
+import { followUps, inFixedOrder, isUnfollowed, leadingTask, nextUp, pendingIn, tilesFor } from "../views";
 
 const now = T0 + 20 * 60_000;
 const lab = (id: string) => ({ id, type: "lab" as const, label: id, orderedAt: at(5), completedAt: null });
@@ -22,7 +22,7 @@ describe("overview drill-down", () => {
     assert.equal(ids("all").length, board.census.total);
     assert.deepEqual(ids("unplaced"), ["nowhere"]);
     assert.deepEqual(ids("sla:lab"), ["green", "red"]);
-    assert.equal(ids("late").length + ids("near").length, actionQueue(board).length);
+    assert.equal(ids("late").length + ids("near").length, board.queue.length);
     assert.deepEqual(ids("unbedded"), ["chair", "nowhere"]);
   });
 
@@ -70,16 +70,25 @@ describe("following up", () => {
 
   it("keeps a falling GCS on the list until somebody follows it up", () => {
     const open = buildBoard([falling()], now);
-    assert.deepEqual(actionQueue(open).map((t) => t.id), ["gcs"]);
+    assert.deepEqual(open.queue.map((t) => t.id), ["gcs"]);
     const { key } = open.tiles[0].gcsDrop!;
     const done = buildBoard([falling({ acks: { [key]: at(19) } })], now);
-    assert.deepEqual(actionQueue(done), []);
+    assert.deepEqual(done.queue, []);
   });
 
   it("puts a falling GCS before every clock, and counts it as late although it has none", () => {
     const board = buildBoard([late(), falling()], later);
-    assert.equal(actionQueue(board)[0].id, "gcs");
+    assert.equal(board.queue[0].id, "gcs");
     assert.ok(isLate(board.tiles.find((t) => t.id === "gcs")!));
+  });
+
+  it("orders falling GCS by how sick the patient is, not by when it was noticed", () => {
+    const fell = (id: string, esi: 1 | 2, from: number, to: number) => {
+      const enc = falling();
+      return { ...enc, id, esi, pathway: { ...enc.pathway!, gcs: [{ at: at(5), score: from }, { at: at(18), score: to }] } } as typeof enc;
+    };
+    const board = buildBoard([fell("mild", 2, 15, 14), fell("deep", 2, 15, 9), fell("worst", 1, 9, 8)], now);
+    assert.deepEqual(board.queue.map((t) => t.id), ["worst", "deep", "mild"]);
   });
 
   it("stays unfollowed until every overdue task has been taken on", () => {
@@ -99,5 +108,68 @@ describe("following up", () => {
     assert.deepEqual(board.queue.map((t) => t.id), ["other", "late"]);
     assert.equal(board.queue[1].tasks[0].clock.status, "overdue");
     assert.equal(board.sla.lab.overdue, 2);
+  });
+});
+
+describe("what the nurse acts on", () => {
+  const admitted = (acks: Record<string, string> = {}) =>
+    patient({
+      id: "admitted",
+      bed: "6",
+      esi: 2,
+      doctorSeenAt: at(10),
+      dispositionAt: at(30),
+      disposition: "admit" as const,
+      destination: "Med ชาย",
+      ops: { acks },
+    });
+  const later = T0 + 125 * 60_000;
+
+  it("asks for one call to the ward, not one for each clock, and records both", () => {
+    const tile = buildBoard([admitted()], later).tiles[0];
+    assert.equal(tile.tasks.length, 2);
+    const [row, ...rest] = followUps(tile);
+    assert.deepEqual(rest, []);
+    assert.equal(row.action, "ย้ายขึ้น Med ชาย");
+    assert.equal(row.stay?.status, "overdue");
+    assert.equal(row.ackedAt, null);
+
+    const acks = Object.fromEntries(row.tasks.map(({ key }) => [key, at(124)]));
+    const done = buildBoard([admitted(acks)], later).tiles[0];
+    assert.equal(followUps(done)[0].ackedAt, at(124));
+    assert.equal(isUnfollowed(done), false);
+  });
+
+  it("keeps work inside the ER apart from the ESI 2 clock", () => {
+    const enc = patient({ id: "own", bed: "6", esi: 2, triagedAt: at(1) });
+    const tile = buildBoard([enc], later).tiles[0];
+    assert.equal(followUps(tile).length, tile.tasks.length);
+  });
+
+  it("does not let the ESI 2 clock hide a task that is due sooner", () => {
+    const orders = [{ ...lab("CBC"), orderedAt: at(45) }];
+    const enc = patient({ id: "p", bed: "6", esi: 2, triagedAt: at(1), doctorSeenAt: at(5), orders });
+    const near = buildBoard([enc], T0 + 98 * 60_000).tiles[0];
+    assert.equal(near.tasks[0].rank, 2);
+    assert.equal(leadingTask(near)?.action, "ตามผล CBC");
+    const over = buildBoard([enc], later).tiles[0];
+    assert.equal(leadingTask(over)?.rank, 2);
+  });
+
+  it("leads with an ESI 1 patient nobody has put on a bed, even before anything is due", () => {
+    const board = buildBoard([admitted(), patient({ id: "lost", bed: null, esi: 1, triagedAt: at(124), arrivedAt: at(124) })], later);
+    assert.deepEqual(nextUp(board).map((t) => t.id), ["lost", "admitted"]);
+  });
+
+  it("keeps cards in place when only their clocks change", () => {
+    const people = [
+      patient({ id: "a", bed: null, esi: 3, arrivedAt: at(0) }),
+      patient({ id: "b", bed: null, esi: 3, arrivedAt: at(5), orders: [lab("CBC")] }),
+      patient({ id: "c", bed: null, esi: 2, arrivedAt: at(9) }),
+    ];
+    for (const minutes of [20, 66, 125]) {
+      const { unbedded } = buildBoard(people, T0 + minutes * 60_000);
+      assert.deepEqual(inFixedOrder(unbedded).map((t) => t.id), ["c", "a", "b"]);
+    }
   });
 });

@@ -233,7 +233,7 @@ const ACTIVE: Scripted[] = [
   },
   {
     id: "SIM-17", hn: "670045583", name: "นางวันดี เจริญสุข", sex: "F", age: 67,
-    complaint: "ลงทะเบียนแล้ว", arrived: -5, triaged: 3, esi: 2,
+    complaint: "ไข้สูง หนาวสั่น", arrived: -5, triaged: 3, esi: 2,
     doctor: 11,
     pathway: {
       kind: "sepsis", from: 12, likelihood: "probable", lactate: 25, lactateValue: 3.1, culture: 27,
@@ -241,7 +241,7 @@ const ACTIVE: Scripted[] = [
   },
   {
     id: "SIM-18", hn: "690020066", name: "นายเอกชัย พรหมมา", sex: "M", age: 31,
-    complaint: "ลงทะเบียนแล้ว", arrived: -2, triaged: 1, esi: 4,
+    complaint: "เจ็บคอ มีไข้", arrived: -2, triaged: 1, esi: 4,
   },
   {
     id: "SIM-19", hn: "640088902", name: "นางสาวศิริพร มีสุข", sex: "F", age: 29,
@@ -255,13 +255,13 @@ const ACTIVE: Scripted[] = [
   },
   {
     id: "SIM-21", hn: "610092264", name: "นายชาญชัย บัวงาม", sex: "M", age: 52,
-    complaint: "ลงทะเบียนแล้ว", arrived: 14, triaged: 17, esi: 1,
+    complaint: "แน่นหน้าอก เหงื่อแตก", arrived: 14, triaged: 17, esi: 1,
     doctor: 19,
     pathway: { kind: "acs", variant: "stemi", ecg: 21, aspirin: 24, cath: 29 },
   },
   {
     id: "SIM-22", hn: "680057710", name: "นางเพ็ญศรี วารี", sex: "F", age: 48,
-    complaint: "ลงทะเบียนแล้ว", arrived: 20, triaged: 23, esi: 3,
+    complaint: "ปวดท้อง อาเจียน", arrived: 20, triaged: 23, esi: 3,
   },
 ];
 

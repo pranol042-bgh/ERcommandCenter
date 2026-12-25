@@ -80,6 +80,16 @@
     @slot;
   }
 }
+@custom-variant cell-high {
+  @container (min-height: 10.5rem) {
+    @slot;
+  }
+}
+@custom-variant cell-wide {
+  @container (min-width: 16rem) {
+    @slot;
+  }
+}
 @custom-variant cell-tight {
   @container (max-width: 11rem) {
     @slot;

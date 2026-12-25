@@ -5,7 +5,9 @@ import { EsiBadge } from "@/components/live/BedTile";
 import { StepCell } from "@/components/live/PathwayPanel";
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import { placeName } from "@/lib/live/beds";
-import type { Task, Tile } from "@/lib/live/board";
+import { followUps, type FollowUp } from "@/lib/incharge/views";
+import type { Tile } from "@/lib/live/board";
+import type { Clock } from "@/lib/live/clock";
 import { bedLabel, clockTime, countdown, stay } from "@/lib/live/format";
 import { PATHWAY_COLUMNS } from "@/lib/live/pathways";
 import type { BoardEncounter } from "@/types/er-live";
@@ -15,29 +17,44 @@ import { Box, Section } from "./Box";
 import { Button } from "./Button";
 import { Chip } from "./Chip";
 import { Failure } from "./EmptyBedBox";
+import { OtherPlaces } from "./OtherPlaces";
+
+type Occupant = { id: string; displayName: string };
 
 export type Question =
-  | { about: "occupied"; bed: string; occupant: { id: string; displayName: string }; justTaken: boolean }
+  | { about: "occupied"; bed: string; occupant: Occupant; justTaken: boolean }
+  /** Stops the clock of somebody other than the patient in the box, so it is asked apart. */
+  | { about: "occupantLeft"; bed: string; occupant: Occupant; justTaken: boolean }
   | { about: "left" };
+
+export interface Draft {
+  text: string;
+  /** The saved plan the nurse started from. */
+  from: string;
+}
 
 interface Props {
   enc: BoardEncounter;
   tile: Tile;
   busy: boolean;
   error: string | null;
-  /** The nurse is picking a bed on the plan. */
+  /** This patient has no bed yet; free ones can be pressed on the plan. */
+  offering: boolean;
+  /** The nurse asked to move this patient, and is picking a bed on the plan. */
   choosing: boolean;
+  freeBeds: number;
   question: Question | null;
-  /** The last move made from this box, with a way back if there is one. */
+  /** The patient on the bed in question. */
+  occupant: { enc: BoardEncounter; tile: Tile } | null;
+  /** The last move of this patient, while everyone still stands where it left them. */
   moved: { text: string; onUndo: (() => void) | null } | null;
-  /** Text typed but not saved; kept while other patients are looked at. */
-  draft: string | undefined;
-  onDraft: (text: string | undefined) => void;
+  /** Typed but not saved; kept while other patients are looked at. */
+  draft: Draft | undefined;
+  onDraft: (draft: Draft | undefined) => void;
   send: (command: CaseCommand) => Promise<boolean>;
   onMove: () => void;
   onCancelMove: () => void;
-  onAskLeft: () => void;
-  onCancelQuestion: () => void;
+  onQuestion: (question: Question | null) => void;
   onTake: (then: "swap" | "none" | "left") => void;
   onPlace: (placement: Placement) => void;
   /** Another patient still without a bed, to work through in one go. */
@@ -47,7 +64,7 @@ interface Props {
 }
 
 export function CasePanel(props: Props) {
-  const { enc, tile, busy, error, choosing, question, moved, send, nextUnplaced, onOpen, onClose, onPlace } = props;
+  const { enc, tile, busy, error, offering, choosing, question, moved, send, nextUnplaced, onOpen, onClose, onPlace } = props;
   const [detail, setDetail] = useState<CaseDetail | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const left = enc.ops.placement.kind === "left";
@@ -65,6 +82,8 @@ export function CasePanel(props: Props) {
   }, [enc.id, recorded]);
 
   const name = detail?.name ?? tile.displayName;
+  // Where somebody marked as gone by mistake was lying.
+  const lastBed = detail?.history.findLast(({ op }) => op.type === "place" && op.placement.kind === "bed")?.op;
   const who = [
     enc.sex === "M" ? "ชาย" : enc.sex === "F" ? "หญิง" : null,
     enc.age === null ? null : `${enc.age} ปี`,
@@ -96,20 +115,27 @@ export function CasePanel(props: Props) {
       >
         {error ? <Failure text={error} /> : null}
         {question ? (
-          <Ask {...props} question={question} name={name} hasDisposition={enc.dispositionAt !== null} />
+          <Ask {...props} question={question} name={name} />
         ) : (
           <>
             {left ? (
               <Section title="ออกจาก ER แล้ว" note="รอ iMed ปิด visit">
+                {lastBed?.type === "place" && lastBed.placement.kind === "bed" ? (
+                  <Button tone="primary" disabled={busy} onClick={() => onPlace(lastBed.placement)}>
+                    กดผิด กลับ{placeName(lastBed.placement.bed)}
+                  </Button>
+                ) : null}
                 <Button disabled={busy} onClick={() => onPlace({ kind: "none" })}>
-                  ยังอยู่ใน ER กดผิด
+                  กดผิด ยังอยู่ใน ER ที่อื่น
                 </Button>
               </Section>
             ) : null}
             {choosing ? (
-              <Section title={tile.unplaced ? "ผู้ป่วยอยู่เตียงไหน" : "ย้ายไปไหน"} note="iMed ไม่มีข้อมูลเตียง" urgent>
+              <Section title={tile.unplaced ? "ผู้ป่วยอยู่เตียงไหน" : "ย้ายไปไหน"} urgent>
                 <p>กดเตียงบนผัง เตียงว่างลงให้ทันที เตียงที่มีคนอยู่จะถามก่อน</p>
               </Section>
+            ) : offering ? (
+              <AskBed {...props} />
             ) : moved ? (
               <Section title={moved.text}>
                 <div className="flex flex-wrap gap-2 empty:hidden">
@@ -142,105 +168,132 @@ export function CasePanel(props: Props) {
   );
 }
 
-function Actions({ tile, busy, choosing, onMove, onCancelMove, onAskLeft, onClose }: Props) {
-  if (choosing && !tile.unplaced) return <Button onClick={onCancelMove}>ยกเลิก ไม่ย้ายแล้ว</Button>;
+/** iMed cannot say which bed, so opening a patient without one asks. */
+function AskBed({ tile, busy, freeBeds, onMove, onPlace }: Props) {
+  return (
+    <Section title="ผู้ป่วยอยู่เตียงไหน" note="iMed ไม่มีข้อมูลเตียง" urgent>
+      <p>{freeBeds > 0 ? "กดเตียงสีฟ้าบนผัง ลงให้ทันที" : "ไม่มีเตียงว่าง"}</p>
+      <div className="flex flex-wrap gap-2 *:flex-1 *:whitespace-nowrap">
+        <Button onClick={onMove}>
+          <span className="max-md:hidden">ใช้เตียงที่มีคนอยู่</span>
+          <span className="md:hidden">เลือกเตียงบนผัง</span>
+        </Button>
+        <OtherPlaces tile={tile} busy={busy} onPlace={onPlace} />
+      </div>
+    </Section>
+  );
+}
+
+function Actions({ tile, busy, choosing, onMove, onCancelMove, onQuestion, onClose }: Props) {
   return (
     <>
-      {tile.unplaced ? (
-        <>
-          <Button className="max-md:hidden" onClick={onClose}>
-            ระบุทีหลัง
-          </Button>
-          {/* On a phone the plan is behind this box. */}
-          <Button tone="primary" className="md:hidden" onClick={onMove}>
-            เลือกเตียง
-          </Button>
-        </>
+      {tile.unplaced && !choosing ? (
+        <Button onClick={onClose}>ระบุทีหลัง</Button>
       ) : (
-        <Button disabled={busy} onClick={onMove}>
-          {tile.bed ? "ย้ายเตียง" : "ลงเตียง"}
+        <Button disabled={busy || choosing} onClick={onMove}>
+          {choosing ? "กำลังเลือกเตียง" : tile.bed ? "ย้ายเตียง" : "ลงเตียง"}
         </Button>
       )}
-      <Button disabled={busy} onClick={onAskLeft}>
-        ออกจาก ER แล้ว
-      </Button>
+      {choosing ? (
+        <Button onClick={onCancelMove}>ยกเลิก ไม่ย้ายแล้ว</Button>
+      ) : (
+        <Button disabled={busy} onClick={() => onQuestion({ about: "left" })}>
+          ออกจาก ER แล้ว
+        </Button>
+      )}
     </>
   );
 }
 
-interface AskProps extends Props {
-  question: Question;
-  name: string;
-  hasDisposition: boolean;
-}
+const NO_DISPOSITION = "iMed ยังไม่มีคำสั่งจำหน่ายหรือย้าย ";
 
-function Ask({ question, name, tile, busy, hasDisposition, onTake, onPlace, onCancelQuestion }: AskProps) {
+function Ask({ question, name, enc, tile, occupant, busy, onTake, onPlace, onQuestion }: Props & { question: Question; name: string }) {
   if (question.about === "left") {
     return (
       <Section title={`${name} ออกจาก ER แล้วใช่ไหม`} urgent>
         <p className="text-live-soft">
-          {hasDisposition ? "" : "iMed ยังไม่มีคำสั่งจำหน่ายหรือย้าย "}
+          {enc.dispositionAt ? "" : NO_DISPOSITION}
           เวลาใน ER จะหยุดนับตอนนี้ จนกว่า iMed จะลงเวลาออกจริง
         </p>
         <Button tone="primary" disabled={busy} onClick={() => onPlace({ kind: "left" })}>
           ออกแล้ว
         </Button>
-        <Button onClick={onCancelQuestion}>ยกเลิก</Button>
+        <Button onClick={() => onQuestion(null)}>ยกเลิก</Button>
       </Section>
     );
   }
-  const { bed, occupant, justTaken } = question;
+  const { bed, justTaken } = question;
+  const other = question.occupant.displayName;
+  if (question.about === "occupantLeft") {
+    return (
+      <Section title={`${other} (${placeName(bed)}) ออกจาก ER แล้วใช่ไหม`} urgent>
+        <p className="text-live-soft">
+          {occupant && !occupant.enc.dispositionAt ? NO_DISPOSITION : ""}
+          เวลาใน ER ของ {other} จะหยุดนับตอนนี้ แล้ว {tile.displayName} ลง{placeName(bed)} แทน
+        </p>
+        <Button tone="primary" disabled={busy} onClick={() => onTake("left")}>
+          {other} ออกแล้ว
+        </Button>
+        <Button onClick={() => onQuestion({ ...question, about: "occupied" })}>ย้อนกลับ</Button>
+      </Section>
+    );
+  }
   return (
-    <Section title={`${placeName(bed)} มี ${occupant.displayName} อยู่${justTaken ? " (เพิ่งลงเมื่อสักครู่)" : ""}`} urgent>
-      <p className="text-live-soft">
-        ถ้าให้ {tile.displayName} ใช้{placeName(bed)} แล้ว {occupant.displayName} ไปไหน
+    <Section title={`${placeName(bed)} มี ${other} อยู่${justTaken ? " (เพิ่งลงเมื่อสักครู่)" : ""}`} urgent>
+      {occupant ? (
+        <p className="text-live-soft">
+          ESI {occupant.tile.esi ?? "?"} · {occupant.tile.complaint} · {occupant.tile.phase} · อยู่ {stay(occupant.tile.stayMinutes)}
+        </p>
+      ) : null}
+      <p>
+        ถ้าให้ {tile.displayName} ใช้{placeName(bed)} แล้ว {other} ไปไหน
       </p>
       {tile.bed ? (
         <Button tone="primary" disabled={busy} onClick={() => onTake("swap")}>
-          สลับกัน ไป{placeName(tile.bed)}
+          สลับกัน {other} ไป{placeName(tile.bed)}
         </Button>
       ) : null}
       <Button disabled={busy} onClick={() => onTake("none")}>
-        ไปที่อื่นใน ER ระบุเตียงทีหลัง
+        {other} อยู่ที่อื่นใน ER ระบุเตียงทีหลัง
       </Button>
-      <Button disabled={busy} onClick={() => onTake("left")}>
-        ออกจาก ER แล้ว
+      <Button disabled={busy} onClick={() => onQuestion({ ...question, about: "occupantLeft" })}>
+        {other} ออกจาก ER แล้ว
       </Button>
-      <Button onClick={onCancelQuestion}>ยกเลิก</Button>
+      <Button onClick={() => onQuestion(null)}>ยกเลิก</Button>
     </Section>
   );
 }
 
 function Tasks({ tile, busy, send }: Pick<Props, "tile" | "busy" | "send">) {
-  // Ordered by deadline alone. On the TV followed-up work moves down, but here a
-  // row must not slide under the finger that has just pressed one.
-  const tasks = [...tile.tasks].sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
+  const rows = followUps(tile);
   const drop = tile.gcsDrop;
-  const follow = (task: string, label: string, ackedAt: string | null) => () =>
-    void send({ type: ackedAt ? "unack" : "ack", task, label });
+  const followDrop = () => {
+    if (drop) void send({ type: drop.ackedAt ? "unack" : "ack", task: drop.key, label: `GCS ลด ${drop.from}→${drop.to}` });
+  };
+  async function follow({ tasks, ackedAt }: FollowUp) {
+    const type = ackedAt ? "unack" : "ack";
+    for (const task of tasks) {
+      if (type === "ack" && task.ackedAt) continue;
+      if (!(await send({ type, task: task.key, label: task.action.slice(0, 80) }))) return;
+    }
+  }
   return (
     <Section title="ต้องทำตอนนี้" note={'"ตามแล้ว" ขึ้นจอทีวี เวลายังเดินต่อ'}>
       {drop ? (
         <TaskRow
           action={`GCS ลด ${drop.from}→${drop.to} แจ้งแพทย์`}
           owner="แพทย์"
+          clock={null}
+          stay={null}
           ackedAt={drop.ackedAt}
           busy={busy}
-          onFollow={follow(drop.key, `GCS ลด ${drop.from}→${drop.to}`, drop.ackedAt)}
+          onFollow={followDrop}
         />
       ) : null}
-      {tasks.map((task) => (
-        <TaskRow
-          key={task.key}
-          action={task.action}
-          owner={task.owner}
-          clock={task.clock}
-          ackedAt={task.ackedAt}
-          busy={busy}
-          onFollow={follow(task.key, task.action.slice(0, 80), task.ackedAt)}
-        />
+      {rows.map((row) => (
+        <TaskRow key={row.tasks[0].key} {...row} busy={busy} onFollow={() => void follow(row)} />
       ))}
-      {tasks.length === 0 && !drop ? (
+      {rows.length === 0 && !drop ? (
         <p className="text-live-soft">ไม่มีงานที่ใกล้ครบหรือเกินเวลา ({tile.phase})</p>
       ) : null}
       {tile.upcoming[0] ? (
@@ -255,18 +308,20 @@ function Tasks({ tile, busy, send }: Pick<Props, "tile" | "busy" | "send">) {
 interface TaskRowProps {
   action: string;
   owner: string;
-  clock?: Task["clock"];
+  clock: Clock | null;
+  stay: Clock | null;
   ackedAt: string | null;
   busy: boolean;
   onFollow: () => void;
 }
 
-function TaskRow({ action, owner, clock, ackedAt, busy, onFollow }: TaskRowProps) {
+function TaskRow({ action, owner, clock, stay: total, ackedAt, busy, onFollow }: TaskRowProps) {
+  const followed = ackedAt !== null;
   return (
     <div className="flex items-center gap-2 border-t border-live-line pt-1.5">
       <div className="min-w-0 flex-1">
         <p className="text-[0.9375rem] font-semibold">{action}</p>
-        {ackedAt ? (
+        {followed ? (
           // On the other side of the row: a double press on "ตามแล้ว" must not undo it.
           <button
             type="button"
@@ -281,7 +336,14 @@ function TaskRow({ action, owner, clock, ackedAt, busy, onFollow }: TaskRowProps
           <p className="text-[0.8125rem] text-live-soft">{owner}</p>
         )}
       </div>
-      {clock ? <Chip clock={clock} followed={ackedAt !== null} /> : null}
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        {clock ? <Chip clock={clock} followed={followed} /> : null}
+        {total ? (
+          <span className="flex items-center gap-1 text-[0.8125rem] text-live-soft">
+            ESI 2 <Chip clock={total} followed={followed} small />
+          </span>
+        ) : null}
+      </div>
       {ackedAt ? (
         <span className="w-20 shrink-0 text-center text-sm leading-tight font-semibold text-live-ok">
           ✓ ตามแล้ว
@@ -302,8 +364,9 @@ function TaskRow({ action, owner, clock, ackedAt, busy, onFollow }: TaskRowProps
 }
 
 function PlanForm({ saved, draft, busy, onDraft, send }: Pick<Props, "draft" | "busy" | "onDraft" | "send"> & { saved: string }) {
-  const text = draft ?? saved;
+  const text = draft?.text ?? saved;
   const unchanged = text.trim() === saved;
+  const overtaken = draft !== undefined && !unchanged && draft.from !== saved;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -318,14 +381,20 @@ function PlanForm({ saved, draft, busy, onDraft, send }: Pick<Props, "draft" | "
           value={text}
           maxLength={60}
           placeholder="เช่น รอญาติเซ็นยินยอม"
-          onChange={(event) => onDraft(event.target.value)}
+          onChange={(event) => onDraft({ text: event.target.value, from: draft?.from ?? saved })}
           className="h-11 min-w-0 flex-1 rounded-md border border-live-line bg-live-card px-3 placeholder:text-live-faint focus-visible:outline-2 focus-visible:outline-live-accent"
         />
         <Button type="submit" tone={unchanged ? "plain" : "primary"} disabled={busy || unchanged}>
           {text.trim() || unchanged ? "บันทึก" : "ลบแผน"}
         </Button>
       </form>
-      {draft !== undefined && !unchanged ? <p className="text-sm text-live-accent">ยังไม่ได้บันทึก</p> : null}
+      {overtaken ? (
+        <p role="alert" className="text-sm font-semibold text-live-warn">
+          มีคนเปลี่ยนแผนเป็น “{saved || "ไม่มีแผน"}” ระหว่างที่พิมพ์ ถ้าบันทึกจะทับ
+        </p>
+      ) : draft !== undefined && !unchanged ? (
+        <p className="text-sm text-live-accent">ยังไม่ได้บันทึก</p>
+      ) : null}
     </Section>
   );
 }
@@ -335,7 +404,7 @@ function Facts({ enc, tile, detail }: { enc: BoardEncounter; tile: Tile; detail:
   return (
     <>
       {tile.pathway ? (
-        <Section title={`Guideline ${PATHWAY_LABELS[tile.pathway].title}`} note="จาก iMed">
+        <Section title={`Guideline ${PATHWAY_LABELS[tile.pathway].title}`} note="จาก iMed · ✓ ✕ = นาทีที่ใช้">
           <table className="w-full text-[0.9375rem]">
             <tbody>
               {tile.steps.map((step) => {

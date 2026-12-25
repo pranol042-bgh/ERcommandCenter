@@ -1,5 +1,6 @@
 import { LONG_STAY_MINUTES } from "@/config/er-live.config";
-import type { Board, Task, Tile } from "@/lib/live/board";
+import { isLate, isNear, openGcsDrop, type Board, type Task, type Tile } from "@/lib/live/board";
+import type { Clock } from "@/lib/live/clock";
 import { slaClocks } from "@/lib/live/sla";
 import type { BoardEncounter, PathwayKind, SlaKey } from "@/types/er-live";
 
@@ -23,14 +24,7 @@ export function slaKeyOf(view: ViewKey): SlaKey | null {
   return isSlaView(view) ? (view.slice(4) as SlaKey) : null;
 }
 
-/** A fall in GCS that nobody has followed up. It has no deadline, so no clock shows it. */
-export const openGcsDrop = ({ gcsDrop }: Pick<Tile, "gcsDrop">) => gcsDrop !== null && gcsDrop.ackedAt === null;
-
 const overdue = (task: Task) => task.clock.status === "overdue";
-
-export const isLate = (tile: Tile) => openGcsDrop(tile) || tile.tasks.some(overdue);
-/** Something is close to its deadline and nothing is past it. */
-export const isNear = (tile: Tile) => !isLate(tile) && tile.tasks.length > 0;
 
 /** Nobody has taken on at least one of the things that make this patient late, or nearly late. */
 export function isUnfollowed(tile: Tile): boolean {
@@ -39,11 +33,66 @@ export function isUnfollowed(tile: Tile): boolean {
   return pressing.some((task) => task.ackedAt === null);
 }
 
-/** What to do next, across the whole ER. A falling GCS comes before any clock. */
-export const actionQueue = (board: Board): Tile[] =>
-  board.tiles
-    .filter((tile) => isLate(tile) || isNear(tile))
-    .sort((a, b) => Number(openGcsDrop(b)) - Number(openGcsDrop(a)));
+/**
+ * What to do next, across the whole ER. An ESI 1 patient nobody has put on a
+ * bed leads: until then the team's screen cannot say where the sickest one is.
+ */
+export function nextUp({ tiles, queue }: Board): Tile[] {
+  const lost = (tile: Tile) => tile.unplaced && tile.esi === 1;
+  return [...tiles.filter(lost), ...queue.filter((tile) => !lost(tile))];
+}
+
+/** Unchanged from one snapshot to the next, so that nobody moves under the finger. */
+export const inFixedOrder = (tiles: readonly Tile[]): Tile[] =>
+  [...tiles].sort(
+    (a, b) =>
+      Number(b.unplaced) - Number(a.unplaced) || (a.esi ?? 0) - (b.esi ?? 0) || b.stayMinutes - a.stayMinutes
+  );
+
+/**
+ * The task to show where there is room for one. The ESI 2 clock runs over the
+ * whole stay, so until it has run out it must not hide one that is due sooner.
+ */
+export function leadingTask({ tasks }: Pick<Tile, "tasks">): Task | null {
+  const [top] = tasks;
+  if (!top || top.rank !== 2 || overdue(top)) return top ?? null;
+  return tasks.reduce((first, task) => (task.clock.dueAt < first.clock.dueAt ? task : first));
+}
+
+export interface FollowUp {
+  action: string;
+  owner: string;
+  clock: Clock;
+  /** The ESI 2 clock, when following up this task is also what moves the whole stay along. */
+  stay: Clock | null;
+  tasks: Task[];
+  /** When the last of them was taken on; null while any is not. */
+  ackedAt: string | null;
+}
+
+/** One row for each call the nurse has to make. The order stays put when a row is followed up. */
+export function followUps(tile: Pick<Tile, "tasks">): FollowUp[] {
+  const tasks = [...tile.tasks].sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
+  const total = tasks.find(({ rank }) => rank === 2);
+  // Ringing the ward or the lab is one call, however many clocks wait for it.
+  // Work inside the ER is not: a repeat GCS and a move to Obs are two things.
+  const elsewhere = total && total.owner !== "พยาบาล" && total.owner !== "แพทย์";
+  const same = elsewhere && tasks.find((task) => task !== total && task.owner === total.owner);
+  return tasks
+    .filter((task) => !same || task !== total)
+    .map((task) => {
+      const covered = same && task === same ? [task, total] : [task];
+      const acks = covered.map(({ ackedAt }) => ackedAt);
+      return {
+        action: task.action,
+        owner: task.owner,
+        clock: task.clock,
+        stay: covered.length > 1 ? total!.clock : null,
+        tasks: covered,
+        ackedAt: acks.includes(null) ? null : (acks as string[]).sort().at(-1)!,
+      };
+    });
+}
 
 type Pending = Pick<Task, "action" | "owner" | "clock"> & { ackedAt: string | null };
 
@@ -62,7 +111,7 @@ export function pendingIn(view: ViewKey | null, tile: Tile, enc: BoardEncounter,
     const task = tile.tasks.find(({ rank }) => rank === 2);
     return { action: tile.phase, owner: task?.owner ?? "แพทย์", clock: tile.esi2, ackedAt: task?.ackedAt ?? null };
   }
-  return tile.tasks[0] ?? null;
+  return leadingTask(tile);
 }
 
 /** The patients behind one number, most urgent first. */
@@ -88,9 +137,9 @@ export function tilesFor(
   }
   switch (view) {
     case "late":
-      return actionQueue(board).filter(isLate);
+      return board.queue.filter(isLate);
     case "near":
-      return actionQueue(board).filter(isNear);
+      return board.queue.filter(isNear);
     case "unplaced":
       return board.tiles.filter((tile) => tile.unplaced);
     case "unbedded":

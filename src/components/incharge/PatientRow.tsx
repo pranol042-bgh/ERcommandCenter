@@ -1,7 +1,6 @@
-import type { Tile } from "@/lib/live/board";
+import { openGcsDrop, type Tile } from "@/lib/live/board";
 import { bedLabel, stay } from "@/lib/live/format";
 import type { pendingIn } from "@/lib/incharge/views";
-import { openGcsDrop } from "@/lib/incharge/views";
 import { Chip } from "./Chip";
 
 interface Props {
@@ -44,7 +43,7 @@ export function PatientRow({ tile, pending, onPress }: Props) {
         {pending ? (
           <Chip clock={pending.clock} followed={pending.ackedAt !== null} />
         ) : (
-          <span className="font-semibold tabular-nums">{stay(tile.stayMinutes)}</span>
+          <span className="text-sm whitespace-nowrap text-live-soft tabular-nums">อยู่ {stay(tile.stayMinutes)}</span>
         )}
       </button>
     </li>

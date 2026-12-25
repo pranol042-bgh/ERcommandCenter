@@ -1,6 +1,6 @@
 import { placeName, zoneOf } from "@/lib/live/beds";
 import { freeBeds } from "@/lib/incharge/placing";
-import { actionQueue, pendingIn, tilesFor, type ViewKey } from "@/lib/incharge/views";
+import { nextUp, pendingIn, tilesFor, type ViewKey } from "@/lib/incharge/views";
 import type { Board, Tile } from "@/lib/live/board";
 import type { BoardEncounter, LiveSnapshot } from "@/types/er-live";
 import { Box, Section } from "./Box";
@@ -21,7 +21,7 @@ interface Props {
 
 export function ListBox({ view, board, snapshot, now, onPatient, onBed, onClose }: Props) {
   const encounters = new Map(snapshot.encounters.map((enc) => [enc.id, enc]));
-  const tiles = view ? tilesFor(view, board, snapshot.encounters, now) : actionQueue(board);
+  const tiles = view ? tilesFor(view, board, snapshot.encounters, now) : nextUp(board);
   const { awaitingClosure } = snapshot;
 
   if (view === "free") return <FreeBeds board={board} onBed={onBed} onClose={onClose} />;
@@ -35,7 +35,7 @@ export function ListBox({ view, board, snapshot, now, onPatient, onBed, onClose 
       }
       subtitle={
         <p className="text-sm text-live-soft">
-          {view ? "เตียงของคนกลุ่มนี้สว่างอยู่บนผัง" : "ด่วนสุดก่อน กดแถวหรือกดเตียงเพื่อเปิด"}
+          {!view ? "เรียงตาม GCS ลด, guideline, ESI 2 แล้ว SLA" : tiles.length > 0 ? "เตียงของคนกลุ่มนี้สว่างอยู่บนผัง" : "กดตัวเลขเดิมอีกครั้งเพื่อปิด"}
         </p>
       }
       onClose={view ? onClose : undefined}
@@ -88,7 +88,7 @@ function Closing({ encounters, onPatient }: { encounters: BoardEncounter[]; onPa
       <div className="flex flex-wrap gap-1.5">
         {encounters.map((enc) => (
           <Button key={enc.id} onClick={() => onPatient(enc.id)}>
-            {enc.displayName}
+            {enc.displayName} <span className="font-normal text-live-soft">{enc.complaint}</span>
           </Button>
         ))}
       </div>

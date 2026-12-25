@@ -215,7 +215,19 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
   };
 }
 
+/** A fall in GCS that nobody has followed up. It has no deadline, so no clock shows it. */
+export const openGcsDrop = ({ gcsDrop }: Pick<Tile, "gcsDrop">) => gcsDrop !== null && gcsDrop.ackedAt === null;
+
+/** Something is past its deadline, or the GCS has fallen. */
+export const isLate = (tile: Tile) => openGcsDrop(tile) || tile.tasks.some(({ clock }) => clock.status === "overdue");
+/** Something is close to its deadline and nothing is past it. */
+export const isNear = (tile: Tile) => !isLate(tile) && tile.tasks.length > 0;
+
+/** An open fall in GCS comes before any clock: sickest first, then the lowest score. */
 function compareTiles(a: Tile, b: Tile): number {
+  const fallen = openGcsDrop(a);
+  if (fallen !== openGcsDrop(b)) return fallen ? -1 : 1;
+  if (fallen) return (a.esi ?? 0) - (b.esi ?? 0) || a.gcsDrop!.to - b.gcsDrop!.to;
   if (a.tasks.length && b.tasks.length) return compareTasks(a.tasks[0], b.tasks[0]);
   if (a.tasks.length !== b.tasks.length) return b.tasks.length - a.tasks.length;
   return (a.esi ?? 0) - (b.esi ?? 0) || b.stayMinutes - a.stayMinutes;
@@ -259,7 +271,7 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
       .filter((t) => t.bed === null || !BED_IDS.includes(t.bed))
       .sort((a, b) => Number(b.unplaced) - Number(a.unplaced)),
     opd: tiles.filter((t) => t.atOpd),
-    queue: tiles.filter((t) => t.tasks.length > 0),
+    queue: tiles.filter((t) => isLate(t) || isNear(t)),
     esi2: tiles.filter((t) => t.esi2 !== null).sort((a, b) => b.stayMinutes - a.stayMinutes),
     pathways: {
       acs: byPathway("acs"),

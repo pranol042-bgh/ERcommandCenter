@@ -1,5 +1,5 @@
 import { PATHWAY_LABELS } from "@/config/er-live.config";
-import type { Tile } from "@/lib/live/board";
+import { openGcsDrop, type Tile } from "@/lib/live/board";
 import { bedLabel, countdown, stay } from "@/lib/live/format";
 import { TimeChip } from "./TimeChip";
 
@@ -27,16 +27,19 @@ export function BedName({ tile, className }: { tile: Tile; className: string }) 
 }
 
 /**
- * Only guideline care and the ESI 2 KPI tint the whole tile. If a late ankle
- * film glowed as red as a missing ECG, staff would learn to ignore both.
+ * Only guideline care, the ESI 2 KPI, a falling GCS and anything about an ESI 1
+ * patient tint the whole tile. If a late ankle film glowed as red as a missing
+ * ECG, staff would learn to ignore both.
  */
-function toneOf(tile: Tile): string {
+export function toneOf(tile: Tile): string {
   const top = tile.tasks[0];
+  if (openGcsDrop(tile)) return "border-l-live-over bg-live-over-wash";
   if (!top) return "border-l-live-line bg-live-card";
+  const plain = top.rank === 3 && tile.esi !== 1;
   if (top.clock.status === "overdue") {
-    return `border-l-live-over ${top.rank === 3 ? "bg-live-card" : "bg-live-over-wash"}`;
+    return `border-l-live-over ${plain ? "bg-live-card" : "bg-live-over-wash"}`;
   }
-  return `border-l-live-warn ${top.rank === 3 ? "bg-live-card" : "bg-live-warn-wash"}`;
+  return `border-l-live-warn ${plain ? "bg-live-card" : "bg-live-warn-wash"}`;
 }
 
 interface BedTileProps {

@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLiveSnapshot } from "@/components/live/useLiveSnapshot";
 import { FRESHNESS, SITE_LABEL } from "@/config/er-live.config";
-import { undoOf, type PlaceCommand } from "@/lib/incharge/placing";
-import { tilesFor, type ViewKey } from "@/lib/incharge/views";
-import { buildBoard, toTile, type Tile } from "@/lib/live/board";
+import { freeBeds, positionsAfter, undoOf, type PlaceCommand } from "@/lib/incharge/placing";
+import { inFixedOrder, tilesFor, type ViewKey } from "@/lib/incharge/views";
+import { buildBoard, toTile } from "@/lib/live/board";
 import { ago, clockTime, shiftName } from "@/lib/live/format";
 import type { LiveSnapshot } from "@/types/er-live";
 import type { CaseCommand, Placement } from "@/types/er-ops";
@@ -14,19 +14,33 @@ import { sendCommand, signOut, type SendResult } from "./api";
 import { BedPlan } from "./BedPlan";
 import { Box } from "./Box";
 import { Button } from "./Button";
-import { CasePanel, describePlacement, type Question } from "./CasePanel";
+import { CasePanel, describePlacement, type Draft, type Question } from "./CasePanel";
 import { EmptyBedBox } from "./EmptyBedBox";
 import { ListBox } from "./ListBox";
 import { StatusStrip } from "./StatusStrip";
 
 /** A forgotten move must not turn the next press on the plan into a move. */
 const MOVE_TIMEOUT_MS = 60_000;
+/** After this long, a move is corrected by moving again. */
+const UNDO_MS = 5 * 60_000;
+/** The second half of a double press must not answer the question that has just appeared. */
+const DOUBLE_PRESS_MS = 400;
 
 const FAILURES: Partial<Record<Exclude<SendResult, { ok: true }>["reason"], string>> = {
   gone: "ผู้ป่วยรายนี้ไม่อยู่ใน ER แล้ว",
   unknown_bed: "ไม่รู้จักเตียงนี้",
   failed: "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง",
 };
+
+type Patient = { id: string; displayName: string };
+
+interface Move {
+  patient: Patient;
+  occupant: Patient | null;
+  before: Placement;
+  command: PlaceCommand;
+  at: number;
+}
 
 /**
  * What the box on the right is about. It changes only when the nurse presses
@@ -41,8 +55,8 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
   const [open, setOpen] = useState<Open>(null);
   const [moving, setMoving] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
-  const [moved, setMoved] = useState<{ id: string; to: Placement; undo: PlaceCommand | null } | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string | undefined>>({});
+  const [moved, setMoved] = useState<Move | null>(null);
+  const [drafts, setDrafts] = useState<Record<string, Draft | undefined>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +70,9 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
   const known = [...snapshot.encounters, ...snapshot.awaitingClosure];
   const enc = open?.kind === "case" ? known.find(({ id }) => id === open.id) : undefined;
   const tile = enc ? toTile(enc, now) : null;
-  const choosing = tile && enc?.ops.placement.kind !== "left" && (moving || tile.unplaced) ? tile : null;
+  const here = tile && enc?.ops.placement.kind !== "left" ? tile : null;
+  const choosing = moving ? here : null;
+  const offering = !moving && here?.unplaced ? here : null;
 
   /** Everything half done belongs to the box that was open. */
   function show(next: Open) {
@@ -64,7 +80,6 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
     setMoving(false);
     setQuestion(null);
     setError(null);
-    setMoved(null);
   }
   const openCase = (id: string) =>
     show({ kind: "case", id, name: known.find((e) => e.id === id)?.displayName ?? "" });
@@ -103,7 +118,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
     return result;
   }
 
-  async function place(patient: Tile, command: PlaceCommand, undoing = false) {
+  async function place(patient: Patient, command: PlaceCommand, occupant: Patient | null = null) {
     const before = known.find(({ id }) => id === patient.id)?.ops.placement ?? { kind: "none" };
     const result = await send(patient.id, command);
     const { placement } = command;
@@ -111,11 +126,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
       if (open?.kind !== "case" || open.id !== patient.id) openCase(patient.id);
       setMoving(false);
       setQuestion(null);
-      setMoved(
-        undoing || placement.kind === "left"
-          ? null
-          : { id: patient.id, to: placement, undo: undoOf(before, command) }
-      );
+      setMoved({ patient, occupant, before, command, at: now });
     } else if (result.reason === "occupied" && placement.kind === "bed") {
       // Somebody else has just put a patient there.
       setOpen({ kind: "case", id: patient.id, name: patient.displayName });
@@ -123,17 +134,55 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
     }
   }
 
+  /** Offered only while everyone still stands where the move left them. */
+  function lastMoveOf(id: string) {
+    if (moved?.patient.id !== id || now - moved.at > UNDO_MS || moved.command.placement.kind === "left") return null;
+    const { patient, occupant, before, command } = moved;
+    const after = positionsAfter(id, before, command);
+    const undisturbed = after.every(([who, placement]) => {
+      const current = known.find((e) => e.id === who)?.ops.placement;
+      return JSON.stringify(current) === JSON.stringify(placement);
+    });
+    if (!undisturbed) return null;
+    const theirs = occupant && after[1] ? ` · ${occupant.displayName} ${describePlacement(after[1][1])}` : "";
+    const steps = undoOf(id, before, command);
+    return {
+      text: `บันทึกแล้ว ${patient.displayName} ${describePlacement(command.placement)}${theirs}`,
+      onUndo:
+        steps &&
+        (async () => {
+          setMoved(null);
+          for (const [index, step] of steps.entries()) {
+            const result = await send(step.id, step.command);
+            if (result.ok) continue;
+            if (index > 0) setError(`เลิกทำได้ครึ่งเดียว ตรวจเตียงของ ${occupant?.displayName} อีกครั้ง`);
+            else if (result.reason === "occupied") setError(`เลิกทำไม่ได้ เตียงเดิมมี ${result.occupant.displayName} อยู่แล้ว`);
+            return;
+          }
+        }),
+    };
+  }
+
   function pressBed(bed: string) {
     const occupant = board.occupants.get(bed)?.find(({ id }) => id !== choosing?.id);
-    if (choosing) {
-      if (occupant) setQuestion({ about: "occupied", bed, occupant, justTaken: false });
-      else void place(choosing, { type: "place", placement: { kind: "bed", bed } });
+    const target = choosing ?? offering;
+    if (target && !occupant) {
+      void place(target, { type: "place", placement: { kind: "bed", bed } });
       return;
     }
+    if (choosing && occupant) {
+      setQuestion({ about: "occupied", bed, occupant, justTaken: false });
+      return;
+    }
+    if (!occupant) {
+      show({ kind: "bed", bed });
+      return;
+    }
+    // The second half of a double press on a bed that has just been filled.
+    if (open?.kind === "case" && open.id === occupant.id) return;
     // A bed outside the group on show means the nurse is done with that group.
-    if (occupant && highlighted && !highlighted.has(occupant.id)) setView(null);
-    if (occupant) openCase(occupant.id);
-    else show({ kind: "bed", bed });
+    if (highlighted && !highlighted.has(occupant.id)) setView(null);
+    openCase(occupant.id);
   }
 
   function pressView(next: ViewKey) {
@@ -146,15 +195,32 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
     router.refresh();
   }
 
+  const free = freeBeds(board);
   const highlighted = view ? new Set(tilesFor(view, board, snapshot.encounters, now).map(({ id }) => id)) : null;
   const occupied = open?.kind === "bed" ? board.occupants.get(open.bed)?.[0] : undefined;
-  const nextUnplaced = board.unbedded.find(({ id, unplaced }) => unplaced && id !== tile?.id) ?? null;
+  const nextUnplaced = inFixedOrder(board.unbedded).find(({ id, unplaced }) => unplaced && id !== tile?.id) ?? null;
   const alert =
     observedAt === null
       ? "ยังไม่ได้รับข้อมูลผู้ป่วยจาก iMed ให้ดูจาก iMed โดยตรง"
       : stale
         ? `ข้อมูลหยุดที่ ${clockTime(observedAt)} น. ให้ดูจาก iMed โดยตรง`
         : null;
+
+  // What the box shows; when a press has just changed it, the next one is not an answer to it.
+  const showing = JSON.stringify([open, view, moving, question?.about ?? null]);
+  const lastPress = useRef({ showing, at: -Infinity });
+  function dropDoublePress(event: MouseEvent) {
+    const { showing: before, at } = lastPress.current;
+    if (before !== showing && event.timeStamp - at < DOUBLE_PRESS_MS) {
+      event.stopPropagation();
+      event.preventDefault();
+      return;
+    }
+    lastPress.current = { showing, at: event.timeStamp };
+  }
+
+  const asked = question && question.about !== "left" ? question : null;
+  const askedEnc = asked && known.find(({ id }) => id === asked.occupant.id);
 
   const box = () => {
     if (open?.kind === "case") {
@@ -172,31 +238,23 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
           tile={tile}
           busy={busy}
           error={error}
+          offering={offering !== null}
           choosing={choosing !== null}
+          freeBeds={free.regular.length + free.extra.length}
           question={question}
-          moved={
-            // Once somebody else has moved the patient again, there is nothing here to take back.
-            moved?.id === tile.id && JSON.stringify(moved.to) === JSON.stringify(enc.ops.placement)
-              ? {
-                  text: `บันทึกแล้ว ${describePlacement(moved.to)}`,
-                  onUndo: moved.undo && (() => void place(tile, moved.undo!, true)),
-                }
-              : null
-          }
+          occupant={askedEnc ? { enc: askedEnc, tile: toTile(askedEnc, now) } : null}
+          moved={lastMoveOf(tile.id)}
           draft={drafts[tile.id]}
-          onDraft={(text) => setDrafts({ ...drafts, [tile.id]: text })}
+          onDraft={(draft) => setDrafts({ ...drafts, [tile.id]: draft })}
           send={async (command) => (await send(tile.id, command)).ok}
-          onMove={() => {
-            setMoved(null);
-            setMoving(true);
-          }}
+          onMove={() => setMoving(true)}
           onCancelMove={() => setMoving(false)}
-          onAskLeft={() => setQuestion({ about: "left" })}
-          onCancelQuestion={() => setQuestion(null)}
+          onQuestion={setQuestion}
           onTake={(then) => {
-            if (question?.about !== "occupied") return;
-            const { bed, occupant } = question;
-            void place(tile, { type: "place", placement: { kind: "bed", bed }, occupant: { id: occupant.id, then } });
+            if (!asked) return;
+            const { bed, occupant } = asked;
+            const command: PlaceCommand = { type: "place", placement: { kind: "bed", bed }, occupant: { id: occupant.id, then } };
+            void place(tile, command, occupant);
           }}
           onPlace={(placement: Placement) => void place(tile, { type: "place", placement })}
           nextUnplaced={nextUnplaced}
@@ -293,8 +351,9 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
           selected={{ bed: open?.kind === "bed" ? open.bed : null, patient: open?.kind === "case" ? open.id : null }}
           highlighted={highlighted}
           highlightFree={view === "free"}
+          offering={offering}
           choosing={choosing}
-          asked={question?.about === "occupied" ? question.bed : null}
+          asked={asked?.bed ?? null}
           busy={busy}
           onBed={pressBed}
           onPatient={openCase}
@@ -307,6 +366,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
         />
         <aside
           aria-label="รายละเอียด"
+          onClickCapture={dropDoublePress}
           className={`min-h-0 min-w-0 ${
             // On a phone the box covers the plan, except while the plan is where to answer.
             open || view ? (moving && !question ? "max-md:hidden" : "max-md:fixed max-md:inset-0 max-md:z-10 max-md:bg-live-page") : ""

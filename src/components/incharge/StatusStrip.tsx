@@ -1,7 +1,7 @@
 import { PATHWAY_LABELS, TARGETS } from "@/config/er-live.config";
 import { freeBeds } from "@/lib/incharge/placing";
-import { actionQueue, isLate, isNear, isUnfollowed, type ViewKey } from "@/lib/incharge/views";
-import type { Board, Tile } from "@/lib/live/board";
+import { isUnfollowed, type ViewKey } from "@/lib/incharge/views";
+import { isLate, isNear, type Board, type Tile } from "@/lib/live/board";
 import { stay } from "@/lib/live/format";
 import { SLA_ROWS } from "@/lib/live/sla";
 import { percent } from "@/lib/live/stats";
@@ -21,7 +21,7 @@ const pathwayLate = (tiles: Tile[]) =>
 
 /** The state of the whole ER. Every number keeps its place and opens the patients behind it. */
 export function StatusStrip({ board, stats, view, onView, alert }: Props) {
-  const queue = actionQueue(board);
+  const { queue } = board;
   const late = queue.filter(isLate);
   const near = queue.filter(isNear);
   const unplaced = board.tiles.filter((tile) => tile.unplaced).length;
