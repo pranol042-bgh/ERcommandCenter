@@ -17,8 +17,7 @@ export interface BedZone {
 
 /**
  * The beds, as given by the hospital in Dec 2026. iMed has no ER beds: the
- * charge nurse places patients on these. The hospital said "6 beds for ESI 2,
- * 3 for ESI 3"; that these are 1-6 and 7-9 is our reading, to be confirmed.
+ * charge nurse places patients on these.
  */
 export const BED_ZONES: readonly BedZone[] = [
   { label: "ห้อง CPR", esi: 1, beds: ["CPR"] },
