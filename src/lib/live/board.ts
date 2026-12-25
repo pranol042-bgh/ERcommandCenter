@@ -2,7 +2,7 @@
 // input and same `now` always give the same board.
 
 import {
-  BED_ROWS,
+  BED_ZONES,
   IMMINENT_MINUTES,
   LATE_ENTRY_MINUTES,
   LONG_STAY_MINUTES,
@@ -10,6 +10,7 @@ import {
 } from "@/config/er-live.config";
 import type { BoardEncounter, ClinicalEncounter, Esi, PathwayKind, SlaKey } from "@/types/er-live";
 import type { CaseOps } from "@/types/er-ops";
+import { BED_IDS } from "./beds";
 import { MINUTE, needsAttention, runClock, type Clock } from "./clock";
 import { evaluatePathway, gcsDrop, type Owner, type StepResult } from "./pathways";
 import { slaClocks, type SlaClock } from "./sla";
@@ -52,8 +53,8 @@ export interface Tile {
   pathway: PathwayKind | null;
   steps: StepResult[];
   tasks: Task[];
-  /** What comes next when nothing is urgent: guideline care first, then nearest due. */
-  next: Task | null;
+  /** Not urgent yet: guideline care first, then nearest due. */
+  upcoming: Task[];
   gcsDrop: { from: number; to: number; key: string; ackedAt: string | null } | null;
   /** Minutes between triage happening and being saved, when notably late. */
   lateEntryMinutes: number | null;
@@ -68,7 +69,7 @@ export interface SlaLive {
 export interface Board {
   /** Everyone in the ER, most urgent first. */
   tiles: Tile[];
-  beds: { id: string; occupants: Tile[] }[][];
+  zones: { label: string; beds: { id: string; occupants: Tile[] }[] }[];
   bedCount: number;
   occupiedBeds: number;
   /** Everyone without a recognised bed, so nobody can drop off the screen. */
@@ -164,7 +165,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     });
   }
   const tasks = running.filter((t) => needsAttention(t.clock.status)).sort(compareTasks);
-  const [next = null] = running
+  const upcoming = running
     .filter((t) => t.clock.status === "pending" && t.rank !== 2)
     .sort((a, b) => a.rank - b.rank || a.clock.dueAt - b.clock.dueAt);
 
@@ -195,7 +196,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     pathway: enc.pathway?.kind ?? null,
     steps,
     tasks,
-    next,
+    upcoming,
     gcsDrop: drop ? { ...drop, key: dropKey, ackedAt: acks[dropKey] ?? null } : null,
     lateEntryMinutes: entryDelay >= LATE_ENTRY_MINUTES ? Math.round(entryDelay) : null,
   };
@@ -209,11 +210,11 @@ function compareTiles(a: Tile, b: Tile): number {
 
 export function buildBoard(encounters: readonly BoardEncounter[], now: number): Board {
   const tiles = encounters.map((enc) => toTile(enc, now)).sort(compareTiles);
-  const bedIds = new Set(BED_ROWS.flat());
 
-  const beds = BED_ROWS.map((row) =>
-    row.map((id) => ({ id, occupants: tiles.filter((t) => t.bed === id) }))
-  );
+  const zones = BED_ZONES.map(({ label, beds }) => ({
+    label,
+    beds: beds.map((id) => ({ id, occupants: tiles.filter((t) => t.bed === id) })),
+  }));
 
   const sla = Object.fromEntries(
     (["triage", "doctor", "ecg", "lab", "xray", "ct", "consult", "boarding"] as const).map((key) => [
@@ -235,12 +236,12 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
 
   return {
     tiles,
-    beds,
-    bedCount: bedIds.size,
-    occupiedBeds: beds.flat().filter((b) => b.occupants.length > 0).length,
+    zones,
+    bedCount: BED_IDS.length,
+    occupiedBeds: zones.flatMap((z) => z.beds).filter((b) => b.occupants.length > 0).length,
     // Not yet asked about first: those are the charge nurse's to sort out.
     unbedded: tiles
-      .filter((t) => t.bed === null || !bedIds.has(t.bed))
+      .filter((t) => t.bed === null || !BED_IDS.includes(t.bed))
       .sort((a, b) => Number(b.unplaced) - Number(a.unplaced)),
     queue: tiles.filter((t) => t.tasks.length > 0),
     esi2: tiles.filter((t) => t.esi2 !== null).sort((a, b) => b.stayMinutes - a.stayMinutes),

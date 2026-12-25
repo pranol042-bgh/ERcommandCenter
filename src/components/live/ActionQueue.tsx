@@ -1,13 +1,10 @@
 import type { Tile } from "@/lib/live/board";
-import { bedLabel, stay } from "@/lib/live/format";
-import { EsiBadge, PatientLine } from "./BedTile";
+import { BedName } from "./BedTile";
 import { TimeChip } from "./TimeChip";
 
-const QUEUE_ROWS = 6;
-const UNBEDDED_ROWS = 4;
+const QUEUE_ROWS = 9;
 
-export function ActionQueue({ queue, unbedded }: { queue: Tile[]; unbedded: Tile[] }) {
-  const unplaced = unbedded.filter((t) => t.unplaced).length;
+export function ActionQueue({ queue }: { queue: Tile[] }) {
   const overdue = queue.filter((t) => t.tasks[0].clock.status === "overdue").length;
   return (
     <section className="flex min-h-0 flex-col rounded-lg bg-live-card px-3 py-2">
@@ -17,7 +14,7 @@ export function ActionQueue({ queue, unbedded }: { queue: Tile[]; unbedded: Tile
           const task = tile.tasks[0];
           return (
             <li key={tile.id} className="flex h-[3.25rem] items-center gap-3 border-t border-live-line">
-              <span className="w-12 shrink-0 text-xl font-bold">{bedLabel(tile)}</span>
+              <BedName tile={tile} className="w-14 shrink-0 text-xl" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-lg font-semibold leading-snug">{task.action}</span>
                 <span className="block truncate text-sm leading-snug text-live-soft">
@@ -32,24 +29,6 @@ export function ActionQueue({ queue, unbedded }: { queue: Tile[]; unbedded: Tile
       </ol>
       {queue.length === 0 ? <Quiet>ไม่มีงานที่ใกล้ครบหรือเกินเวลา</Quiet> : null}
       <More count={queue.length - QUEUE_ROWS} />
-
-      <div className="mt-auto pt-2">
-        <Heading title="ไม่อยู่ในเตียง" note={`${unbedded.length} ราย · ยังไม่ระบุเตียง ${unplaced}`} />
-        <ul className="flex flex-col">
-          {unbedded.slice(0, UNBEDDED_ROWS).map((tile) => (
-            <li key={tile.id} className="flex h-7 items-center gap-2 border-t border-live-line text-base">
-              <span className="w-5 shrink-0 text-center font-bold">{bedLabel(tile)}</span>
-              <EsiBadge esi={tile.esi} />
-              <span className="flex min-w-0 flex-1 text-live-soft">
-                <PatientLine tile={tile} />
-              </span>
-              <span className="font-bold tabular-nums">{stay(tile.stayMinutes)}</span>
-            </li>
-          ))}
-        </ul>
-        {unbedded.length === 0 ? <Quiet>ทุกคนอยู่ในเตียงแล้ว</Quiet> : null}
-        <More count={unbedded.length - UNBEDDED_ROWS} />
-      </div>
     </section>
   );
 }

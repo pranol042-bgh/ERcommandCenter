@@ -5,8 +5,8 @@ import { percent } from "@/lib/live/stats";
 import type { Tally } from "@/types/er-live";
 
 const AXIS_MAX = 180;
-/** Minimum distance between two markers in one lane, in % of the axis. */
-const MARKER_WIDTH = 9;
+/** Room a marker needs, in % of the axis. A room name is longer than "A1". */
+const markerWidth = (tile: Tile) => (bedLabel(tile).length > 3 ? 14 : 9);
 const LANES = 3;
 
 interface Placed {
@@ -21,9 +21,10 @@ function place(tiles: Tile[]): Placed[] {
     .sort((a, b) => a.stayMinutes - b.stayMinutes)
     .map((tile) => {
       const left = (Math.min(tile.stayMinutes, AXIS_MAX) / AXIS_MAX) * 100;
-      const free = laneEnds.findIndex((end) => left - end >= MARKER_WIDTH);
+      const half = markerWidth(tile) / 2;
+      const free = laneEnds.findIndex((end) => left - half >= end);
       const lane = free === -1 ? laneEnds.indexOf(Math.min(...laneEnds)) : free;
-      laneEnds[lane] = left;
+      laneEnds[lane] = left + half;
       return { tile, left, lane };
     });
 }

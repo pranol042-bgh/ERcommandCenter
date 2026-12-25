@@ -1,4 +1,4 @@
-import { BED_ROWS, TARGETS } from "@/config/er-live.config";
+import { TARGETS } from "@/config/er-live.config";
 import { createOpsStore, OpsStore } from "@/lib/incharge/ops-store";
 import {
   encounterSchema,
@@ -9,6 +9,7 @@ import {
   type LiveSnapshot,
 } from "@/types/er-live";
 import type { CaseCommand, CaseDetail, CaseEvent, CommandResult, Placement } from "@/types/er-ops";
+import { BED_IDS } from "./beds";
 import { runClock, verdict } from "./clock";
 import { maskName, toBoardEncounter } from "./privacy";
 import { getLiveSource } from "./sources";
@@ -18,7 +19,6 @@ import { computeStats } from "./stats";
 const POLL_MS = 10_000;
 const FETCH_TIMEOUT_MS = 8_000;
 const DAY_MS = 24 * 60 * 60_000;
-const BED_IDS = new Set(BED_ROWS.flat());
 const NO_STORE = new OpsStore(null);
 
 /** The last good answer from the source, already validated. */
@@ -28,7 +28,7 @@ interface Feed {
   active: Encounter[];
   closed: Encounter[];
   rejected: number;
-  demoBeds?: Record<string, string>;
+  demoPlacements?: Record<string, Placement>;
 }
 
 interface Listener {
@@ -132,7 +132,7 @@ export class LiveService {
     if (command.type === "place") {
       const { placement, occupant: seen } = command;
       if (placement.kind === "bed") {
-        if (!BED_IDS.has(placement.bed)) return { ok: false, reason: "unknown_bed" };
+        if (!BED_IDS.includes(placement.bed)) return { ok: false, reason: "unknown_bed" };
         const occupant = inEr.find((e) => {
           const theirs = this.placementOf(e.id);
           return e.id !== caseId && theirs.kind === "bed" && theirs.bed === placement.bed;
@@ -183,13 +183,14 @@ export class LiveService {
   private placementOf(caseId: string): Placement {
     const recorded = this.ops.get(caseId).placement;
     if (recorded) return recorded;
-    const demoBed = this.feed?.demoBeds?.[caseId];
+    const demo = this.feed?.demoPlacements?.[caseId];
+    if (demo?.kind !== "bed") return demo ?? { kind: "none" };
     // The demo script must not push a patient into a bed somebody really chose.
     const taken = this.inEr().some((e) => {
       const theirs = this.ops.get(e.id).placement;
-      return theirs?.kind === "bed" && theirs.bed === demoBed;
+      return theirs?.kind === "bed" && theirs.bed === demo.bed;
     });
-    return demoBed && !taken ? { kind: "bed", bed: demoBed } : { kind: "none" };
+    return taken ? { kind: "none" } : demo;
   }
 
   private toBoard(encounter: Encounter): BoardEncounter {
@@ -226,7 +227,7 @@ export class LiveService {
         active: active.valid,
         closed: parseRows(feed.closed).valid,
         rejected: active.rejected,
-        demoBeds: feed.demoBeds,
+        demoPlacements: feed.demoPlacements,
       };
       this.failing = false;
     } catch (error) {

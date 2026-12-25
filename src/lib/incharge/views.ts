@@ -1,4 +1,5 @@
-import { BED_ROWS, LONG_STAY_MINUTES } from "@/config/er-live.config";
+import { LONG_STAY_MINUTES } from "@/config/er-live.config";
+import { BED_IDS } from "@/lib/live/beds";
 import type { Board, Tile } from "@/lib/live/board";
 import { slaClocks } from "@/lib/live/sla";
 import type { BoardEncounter, PathwayKind, SlaKey } from "@/types/er-live";
@@ -57,10 +58,8 @@ export function tilesFor(
   }
 }
 
-const BED_ORDER = new Map(BED_ROWS.flat().map((id, index) => [id, index]));
-
 /** Bed order, with patients who have no bed yet at the top. */
 export function byBed(tiles: readonly Tile[]): Tile[] {
-  const position = (tile: Tile) => (tile.bed === null ? -1 : (BED_ORDER.get(tile.bed) ?? -1));
+  const position = (tile: Tile) => (tile.bed === null ? -1 : BED_IDS.indexOf(tile.bed));
   return [...tiles].sort((a, b) => position(a) - position(b));
 }

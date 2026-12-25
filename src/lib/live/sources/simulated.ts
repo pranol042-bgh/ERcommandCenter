@@ -3,6 +3,7 @@
 // them, so the board behaves as it would against a live feed.
 
 import type { EncounterInput, Esi, OrderType } from "@/types/er-live";
+import type { Placement } from "@/types/er-ops";
 import type { LiveFeed, LiveSource } from "./types";
 
 const MINUTE = 60_000;
@@ -32,8 +33,8 @@ interface Scripted {
   triageSaved?: At;
   esi: Esi;
   retriage?: { at: At; esi: Esi };
-  /** Left out where the demo wants the charge nurse to be asked for the bed. */
-  bed?: { at: At; id: string };
+  /** `bed` null = seated. Left out where the demo wants the charge nurse to be asked. */
+  place?: { at: At; bed: string | null };
   doctor?: At;
   orders?: ScriptedOrder[];
   disposition?: { at: At; kind: "admit" | "observe" | "discharge" | "refer"; to?: string };
@@ -80,16 +81,16 @@ type ScriptedPathway =
 
 const ACTIVE: Scripted[] = [
   {
-    id: "SIM-R1", hn: "650012841", name: "นายสมชาย ใจดี", sex: "M", age: 58,
+    id: "SIM-01", hn: "650012841", name: "นายสมชาย ใจดี", sex: "M", age: 58,
     complaint: "เจ็บหน้าอกร้าวแขนซ้าย", arrived: -41, triaged: -39, esi: 1,
-    bed: { at: -39, id: "R1" }, doctor: -38,
+    place: { at: -39, bed: "CPR" }, doctor: -38,
     pathway: { kind: "acs", variant: "stemi", ecg: -35, aspirin: -30, cath: -24, reperfused: 34 },
     disposition: { at: -20, kind: "admit", to: "Cath lab" }, departed: 12,
   },
   {
-    id: "SIM-R2", hn: "640099317", name: "นางบุญมี ศรีสุข", sex: "F", age: 71,
-    complaint: "ไข้หนาวสั่น ซึม BP ต่ำ", arrived: -56, triaged: -54, esi: 1,
-    bed: { at: -53, id: "R2" }, doctor: -52,
+    id: "SIM-02", hn: "640099317", name: "นางบุญมี ศรีสุข", sex: "F", age: 71,
+    complaint: "ไข้หนาวสั่น ซึม BP ต่ำ", arrived: -56, triaged: -54, esi: 2,
+    place: { at: -53, bed: "A1" }, doctor: -52,
     pathway: {
       kind: "sepsis", from: -50, likelihood: "shock", hypotension: true,
       lactate: -31, lactateValue: 5.2, culture: -28, antibiotic: 6, fluid: 40,
@@ -97,9 +98,10 @@ const ACTIVE: Scripted[] = [
     orders: [{ type: "xray", label: "CXR", ordered: -45, done: -22 }],
   },
   {
-    id: "SIM-R3", hn: "660034472", name: "นายวิชัย ทองแท้", sex: "M", age: 34,
+    // A second ESI 1 while the only CPR room is taken.
+    id: "SIM-03", hn: "660034472", name: "นายวิชัย ทองแท้", sex: "M", age: 34,
     complaint: "รถชน ซึม ปลุกตื่น", arrived: -48, triaged: -46, esi: 1,
-    bed: { at: -46, id: "R3" }, doctor: -46,
+    place: { at: -46, bed: "A2" }, doctor: -46,
     pathway: {
       kind: "head_injury", from: -46, injured: -95, risk: -46, ctUrgency: "within_1h",
       ct: -20, report: -6, positive: true, neurosurgery: 18,
@@ -108,19 +110,19 @@ const ACTIVE: Scripted[] = [
     orders: [{ type: "ct", label: "CT brain", ordered: -44, done: -6 }],
   },
   {
-    // No HN yet: resuscitation started before registration.
-    id: "TEMP-1", temporary: true, sex: "M", complaint: "MC ล้ม หมดสติ ไม่มีญาติ",
-    arrived: -7, triaged: -6, esi: 1, bed: { at: -7, id: "R4" }, doctor: -6,
+    // No HN yet: treatment started before registration.
+    id: "TEMP-1", temporary: true, sex: "M", complaint: "MC ล้ม แผลที่ศีรษะ สับสน",
+    arrived: -7, triaged: -6, esi: 2, place: { at: -7, bed: "หัตถการ" }, doctor: -6,
     pathway: {
       kind: "head_injury", from: -6, injured: -40, risk: -6, ctUrgency: "within_1h",
-      ct: 14, report: 28, gcs: [[-6, 11], [22, 12]],
+      ct: 14, report: 28, gcs: [[-6, 13], [22, 14]],
     },
     orders: [{ type: "ct", label: "CT brain", ordered: -4, done: 28 }],
   },
   {
-    id: "SIM-R5", hn: "580071203", name: "นายประเสริฐ แก้วมณี", sex: "M", age: 66,
+    id: "SIM-04", hn: "580071203", name: "นายประเสริฐ แก้วมณี", sex: "M", age: 66,
     complaint: "COPD หายใจล้มเหลว ใส่ท่อ", arrived: -158, triaged: -157, esi: 1,
-    bed: { at: -157, id: "R5" }, doctor: -156,
+    place: { at: -157, bed: "A3" }, doctor: -156,
     orders: [
       { type: "lab", label: "ABG", ordered: -150, done: -128 },
       { type: "xray", label: "CXR", ordered: -148, done: -120 },
@@ -128,9 +130,9 @@ const ACTIVE: Scripted[] = [
     disposition: { at: -74, kind: "admit", to: "ICU" }, departed: 21,
   },
   {
-    id: "SIM-Y1", hn: "610045518", name: "นางสาวอรทัย พูนผล", sex: "F", age: 62,
+    id: "SIM-05", hn: "610045518", name: "นางสาวอรทัย พูนผล", sex: "F", age: 62,
     complaint: "แน่นหน้าอก เหงื่อแตก", arrived: -101, triaged: -98, esi: 2,
-    bed: { at: -96, id: "Y1" }, doctor: -92,
+    place: { at: -96, bed: "A4" }, doctor: -92,
     pathway: { kind: "acs", variant: "nste", ecg: -93, aspirin: -84, sampled: -82, troponin: -48, repeat: 16 },
     orders: [
       { type: "lab", label: "Troponin", ordered: -83, done: -48 },
@@ -140,16 +142,16 @@ const ACTIVE: Scripted[] = [
   },
   {
     // Chest pain with the ECG already past 10 minutes.
-    id: "SIM-Y2", hn: "670002196", name: "นายธนากร วงศ์ไทย", sex: "M", age: 49,
+    id: "SIM-06", hn: "670002196", name: "นายธนากร วงศ์ไทย", sex: "M", age: 49,
     complaint: "จุกแน่นลิ้นปี่ 1 ชม.", arrived: -13, triaged: -10, esi: 2,
-    bed: { at: -8, id: "Y2" }, doctor: -4,
+    place: { at: -8, bed: "A5" }, doctor: -4,
     pathway: { kind: "acs", variant: "nste", ecg: 4, aspirin: 7, sampled: 5, troponin: 29 },
     orders: [{ type: "lab", label: "Troponin", ordered: 4, done: 29 }],
   },
   {
-    id: "SIM-Y3", hn: "590018834", name: "นายสุเทพ มั่นคง", sex: "M", age: 77,
+    id: "SIM-07", hn: "590018834", name: "นายสุเทพ มั่นคง", sex: "M", age: 77,
     complaint: "ปัสสาวะขุ่น ไข้สูง สับสน", arrived: -141, triaged: -138, esi: 2,
-    bed: { at: -136, id: "Y3" }, doctor: -131,
+    place: { at: -136, bed: "A6" }, doctor: -131,
     pathway: {
       kind: "sepsis", from: -131, likelihood: "probable",
       lactate: -112, lactateValue: 2.6, lactateRepeat: -14, culture: -52, antibiotic: -58,
@@ -157,9 +159,9 @@ const ACTIVE: Scripted[] = [
     disposition: { at: -38, kind: "admit", to: "Med ชาย" }, departed: 17,
   },
   {
-    id: "SIM-Y4", hn: "630077120", name: "นางลำไย ดวงจันทร์", sex: "F", age: 54,
+    id: "SIM-08", hn: "630077120", name: "นางลำไย ดวงจันทร์", sex: "F", age: 54,
     complaint: "ไข้ ไอ หอบเล็กน้อย", arrived: -74, triaged: -71, esi: 3,
-    bed: { at: -66, id: "Y4" }, doctor: -52,
+    place: { at: -66, bed: "B3" }, doctor: -52,
     pathway: { kind: "sepsis", from: -52, likelihood: "possible", lactate: -20, lactateValue: 1.6, culture: -18 },
     orders: [
       { type: "lab", label: "CBC, BUN/Cr", ordered: -50, done: 3 },
@@ -168,9 +170,9 @@ const ACTIVE: Scripted[] = [
   },
   {
     // Re-triaged upward: started as ESI 3, deteriorated in the queue.
-    id: "SIM-Y5", hn: "550023679", name: "นายบุญเลิศ สายทอง", sex: "M", age: 74,
+    id: "SIM-09", hn: "550023679", name: "นายบุญเลิศ สายทอง", sex: "M", age: 74,
     complaint: "ล้มศีรษะกระแทก กิน warfarin", arrived: -92, triaged: -88, esi: 3,
-    retriage: { at: -66, esi: 2 }, bed: { at: -64, id: "Y5" }, doctor: -62,
+    retriage: { at: -66, esi: 2 }, place: { at: -64, bed: "B1" }, doctor: -62,
     pathway: {
       kind: "head_injury", from: -88, injured: -150, risk: -66, ctUrgency: "within_1h",
       ct: 7, report: 26, gcs: [[-88, 15], [-66, 14], [-34, 14], [2, 14], [29, 14]],
@@ -178,9 +180,9 @@ const ACTIVE: Scripted[] = [
     orders: [{ type: "ct", label: "CT brain", ordered: -61, done: 26 }],
   },
   {
-    id: "SIM-Y6", hn: "680001145", name: "นางสาวกมลชนก รัตนา", sex: "F", age: 27,
+    id: "SIM-10", hn: "680001145", name: "นางสาวกมลชนก รัตนา", sex: "F", age: 27,
     complaint: "ปวดท้องน้อยขวา", arrived: -112, triaged: -109, esi: 3,
-    bed: { at: -100, id: "Y6" }, doctor: -86,
+    place: { at: -100, bed: null }, doctor: -86,
     orders: [
       { type: "lab", label: "CBC, UA, UPT", ordered: -72, done: 9 },
       { type: "consult", label: "ศัลย์", ordered: 10, done: 27 },
@@ -188,14 +190,14 @@ const ACTIVE: Scripted[] = [
   },
   {
     // Triage charted 18 minutes after it happened.
-    id: "SIM-Y7", hn: "620058893", name: "เด็กชายภูริ แสงดี", sex: "M", age: 9,
+    id: "SIM-11", hn: "620058893", name: "เด็กชายภูริ แสงดี", sex: "M", age: 9,
     complaint: "หอบหืดกำเริบ", arrived: -46, triaged: -44, triageSaved: -26, esi: 2,
-    bed: { at: -43, id: "Y7" }, doctor: -40,
+    place: { at: -43, bed: null }, doctor: -40,
   },
   {
-    id: "SIM-Y8", hn: "690003307", name: "นางสาวพิมพ์ใจ อินทร์แก้ว", sex: "F", age: 41,
+    id: "SIM-12", hn: "690003307", name: "นางสาวพิมพ์ใจ อินทร์แก้ว", sex: "F", age: 41,
     complaint: "ตกบันได ศีรษะแตก", arrived: -84, triaged: -81, esi: 3,
-    bed: { at: -70, id: "Y8" }, doctor: -63,
+    place: { at: -70, bed: null }, doctor: -63,
     pathway: {
       kind: "head_injury", from: -81, injured: -130, risk: -63, ctUrgency: "within_8h",
       ct: 19, gcs: [[-80, 15], [-51, 15], [-22, 15], [6, 15]],
@@ -203,9 +205,9 @@ const ACTIVE: Scripted[] = [
     orders: [{ type: "ct", label: "CT brain", ordered: -58, done: 44 }],
   },
   {
-    id: "SIM-Y10", hn: "570066041", name: "นายอนุชา เพชรรัตน์", sex: "M", age: 45,
+    id: "SIM-13", hn: "570066041", name: "นายอนุชา เพชรรัตน์", sex: "M", age: 45,
     complaint: "ชักครั้งแรก หยุดแล้ว", arrived: -86, triaged: -84, esi: 2,
-    bed: { at: -82, id: "Y10" }, doctor: -77,
+    place: { at: -82, bed: "B2" }, doctor: -77,
     orders: [
       { type: "lab", label: "Electrolyte", ordered: -70, done: -28 },
       { type: "ct", label: "CT brain", ordered: -66, done: 13 },
@@ -213,24 +215,24 @@ const ACTIVE: Scripted[] = [
     disposition: { at: 16, kind: "observe" }, departed: 26,
   },
   {
-    id: "SIM-G1", hn: "680034415", name: "นายก้องภพ ชูใจ", sex: "M", age: 22,
+    id: "SIM-14", hn: "680034415", name: "นายก้องภพ ชูใจ", sex: "M", age: 22,
     complaint: "ข้อเท้าพลิก บวม", arrived: -96, triaged: -92, esi: 4,
-    bed: { at: -70, id: "G1" }, doctor: -58,
+    place: { at: -70, bed: null }, doctor: -58,
     orders: [{ type: "xray", label: "X-ray ข้อเท้า", ordered: -52, done: 5 }],
   },
   {
-    id: "SIM-G2", hn: "690011728", name: "เด็กหญิงณิชา บุญรอด", sex: "F", age: 4,
+    id: "SIM-15", hn: "690011728", name: "เด็กหญิงณิชา บุญรอด", sex: "F", age: 4,
     complaint: "ไข้ 2 วัน กินได้", arrived: -58, triaged: -55, esi: 4,
-    bed: { at: -30, id: "G2" }, doctor: -21,
+    place: { at: -30, bed: null }, doctor: -21,
   },
   {
-    id: "SIM-G3", hn: "600029954", name: "นายมานพ คงทน", sex: "M", age: 38,
+    id: "SIM-16", hn: "600029954", name: "นายมานพ คงทน", sex: "M", age: 38,
     complaint: "มีดบาดมือ เย็บแล้ว", arrived: -88, triaged: -85, esi: 4,
-    bed: { at: -60, id: "G3" }, doctor: -52,
+    place: { at: -60, bed: null }, doctor: -52,
     disposition: { at: -9, kind: "discharge" }, departed: 10,
   },
   {
-    id: "SIM-W1", hn: "670045583", name: "นางวันดี เจริญสุข", sex: "F", age: 67,
+    id: "SIM-17", hn: "670045583", name: "นางวันดี เจริญสุข", sex: "F", age: 67,
     complaint: "ลงทะเบียนแล้ว", arrived: -5, triaged: 3, esi: 2,
     doctor: 11,
     pathway: {
@@ -238,27 +240,27 @@ const ACTIVE: Scripted[] = [
     },
   },
   {
-    id: "SIM-W2", hn: "690020066", name: "นายเอกชัย พรหมมา", sex: "M", age: 31,
+    id: "SIM-18", hn: "690020066", name: "นายเอกชัย พรหมมา", sex: "M", age: 31,
     complaint: "ลงทะเบียนแล้ว", arrived: -2, triaged: 1, esi: 4,
   },
   {
-    id: "SIM-W3", hn: "640088902", name: "นางสาวศิริพร มีสุข", sex: "F", age: 29,
+    id: "SIM-19", hn: "640088902", name: "นางสาวศิริพร มีสุข", sex: "F", age: 29,
     complaint: "ผื่นลมพิษ ไม่หอบ", arrived: -38, triaged: -35, esi: 4,
-    bed: { at: 13, id: "G3" }, doctor: 14,
+    place: { at: 13, bed: null }, doctor: 14,
   },
   {
-    id: "SIM-W4", hn: "560010237", name: "นายสำราญ ยิ่งยง", sex: "M", age: 60,
+    id: "SIM-20", hn: "560010237", name: "นายสำราญ ยิ่งยง", sex: "M", age: 60,
     complaint: "เวียนศีรษะ อาเจียน", arrived: -31, triaged: -27, esi: 3,
     doctor: 9,
   },
   {
-    id: "SIM-N1", hn: "610092264", name: "นายชาญชัย บัวงาม", sex: "M", age: 52,
+    id: "SIM-21", hn: "610092264", name: "นายชาญชัย บัวงาม", sex: "M", age: 52,
     complaint: "ลงทะเบียนแล้ว", arrived: 14, triaged: 17, esi: 1,
     doctor: 19,
     pathway: { kind: "acs", variant: "stemi", ecg: 21, aspirin: 24, cath: 29 },
   },
   {
-    id: "SIM-N2", hn: "680057710", name: "นางเพ็ญศรี วารี", sex: "F", age: 48,
+    id: "SIM-22", hn: "680057710", name: "นางเพ็ญศรี วารี", sex: "F", age: 48,
     complaint: "ลงทะเบียนแล้ว", arrived: 20, triaged: 23, esi: 3,
   },
 ];
@@ -489,8 +491,12 @@ export function simulatedFeed(now: Date): LiveFeed {
       ...closedHistory(loopStart),
       ...present.filter(left).map((s) => toEncounter(s, t, suffix)),
     ],
-    demoBeds: Object.fromEntries(
-      inEr.flatMap((s) => (s.bed && t.has(s.bed.at) ? [[s.id + suffix, s.bed.id]] : []))
+    demoPlacements: Object.fromEntries(
+      inEr.flatMap(({ id, place }): [string, Placement][] => {
+        if (!place || !t.has(place.at)) return [];
+        const placement: Placement = place.bed ? { kind: "bed", bed: place.bed } : { kind: "waiting" };
+        return [[id + suffix, placement]];
+      })
     ),
   };
 }

@@ -1,8 +1,8 @@
-import { EsiBadge, PatientLine } from "@/components/live/BedTile";
+import { BedName, EsiBadge, PatientLine } from "@/components/live/BedTile";
 import { TimeChip } from "@/components/live/TimeChip";
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import type { Tile } from "@/lib/live/board";
-import { bedLabel, stay } from "@/lib/live/format";
+import { stay } from "@/lib/live/format";
 
 interface Props {
   tiles: Tile[];
@@ -35,7 +35,7 @@ export function PatientList({ tiles, selectedId, onSelect }: Props) {
                   เตียง
                 </span>
               ) : (
-                <span className="w-16 shrink-0 text-center text-2xl font-bold">{bedLabel(tile)}</span>
+                <BedName tile={tile} className="w-16 shrink-0 text-center text-2xl" />
               )}
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">

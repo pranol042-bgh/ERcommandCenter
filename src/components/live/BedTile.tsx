@@ -1,6 +1,6 @@
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import type { Tile } from "@/lib/live/board";
-import { countdown, stay } from "@/lib/live/format";
+import { bedLabel, countdown, stay } from "@/lib/live/format";
 import { TimeChip } from "./TimeChip";
 
 export function EsiBadge({ esi }: { esi: Tile["esi"] }) {
@@ -20,7 +20,22 @@ export function PatientLine({ tile }: { tile: Tile }) {
   return <span className="truncate">{who.join(" · ")}</span>;
 }
 
-export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
+/** A bed in a narrow column. Room names are longer than "A1", so they are set smaller. */
+export function BedName({ tile, className }: { tile: Tile; className: string }) {
+  const label = bedLabel(tile);
+  return <span className={`font-bold ${label.length > 3 ? "!text-sm" : ""} ${className}`}>{label}</span>;
+}
+
+interface BedTileProps {
+  id: string;
+  occupants: Tile[];
+  /** Said on an empty bed in a shared area, so everyone knows whom it is for. */
+  zone?: string;
+  /** Double height: room for several tasks at once. */
+  tall?: boolean;
+}
+
+export function BedTile({ id, occupants, zone, tall = false }: BedTileProps) {
   // Tiles arrive most urgent first, so a double-assigned bed shows the sicker patient.
   const [tile, ...others] = occupants;
 
@@ -28,12 +43,13 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
     return (
       <div className="flex items-start justify-between rounded-lg border border-dashed border-live-line px-3 py-2 text-live-faint">
         <span className="text-2xl font-bold leading-tight">{id}</span>
-        <span className="pt-1 text-base">ว่าง</span>
+        <span className="pt-1 text-base">ว่าง{zone ? ` · ${zone}` : ""}</span>
       </div>
     );
   }
 
   const top = tile.tasks[0];
+  const next = tile.upcoming[0];
   // Only guideline care and the ESI 2 KPI tint the whole tile. If a late ankle
   // film glowed as red as a missing ECG, staff would learn to ignore both.
   const tone = !top
@@ -82,20 +98,48 @@ export function BedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
               {top.ackedAt ? "✓ ตามแล้ว · " : ""}
               {tile.plan ? `→ ${tile.plan.text}` : top.owner}
             </span>
-            <TimeChip clock={top.clock} extra={tile.tasks.length - 1} />
+            <TimeChip clock={top.clock} extra={tall ? 0 : tile.tasks.length - 1} />
           </>
         ) : tile.plan ? (
           <span className="truncate">→ {tile.plan.text}</span>
-        ) : tile.next ? (
+        ) : next ? (
           <>
-            <span className="truncate">ถัดไป {tile.next.action}</span>
-            <span className="shrink-0 font-semibold">{countdown(tile.next.clock)} น.</span>
+            <span className="truncate">ถัดไป {next.action}</span>
+            <span className="shrink-0 font-semibold">{countdown(next.clock)} น.</span>
           </>
         ) : null}
       </div>
 
+      {tall ? <MoreTasks tile={tile} /> : null}
+
       {tile.esi2 ? <StayBar elapsed={tile.esi2.elapsedMinutes} target={tile.esi2.targetMinutes} /> : null}
     </div>
+  );
+}
+
+const MORE_ROWS = 4;
+
+/** Everything else running on this patient, in the lower half of a tall tile. */
+function MoreTasks({ tile }: { tile: Tile }) {
+  // The first upcoming item is already on the main line when nothing is urgent.
+  const onMainLine = tile.tasks.length === 0 && !tile.plan ? 1 : 0;
+  const rows = [...tile.tasks.slice(1), ...tile.upcoming.slice(onMainLine)];
+  return (
+    <ul className="mt-2 flex h-[8.5rem] flex-col border-t border-live-line pt-1 text-base">
+      {rows.slice(0, MORE_ROWS).map((task) => (
+        <li key={task.key} className="flex h-8 items-center justify-between gap-2">
+          <span className="truncate text-live-soft">
+            {task.ackedAt ? "✓ " : ""}
+            {task.action}
+          </span>
+          {task.clock.status === "pending" ? (
+            <span className="shrink-0 font-semibold text-live-soft">{countdown(task.clock)} น.</span>
+          ) : (
+            <TimeChip clock={task.clock} />
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

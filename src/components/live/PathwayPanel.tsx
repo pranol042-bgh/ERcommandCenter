@@ -1,9 +1,9 @@
 import { PATHWAY_LABELS } from "@/config/er-live.config";
 import type { Tile } from "@/lib/live/board";
-import { bedLabel } from "@/lib/live/format";
 import { PATHWAY_COLUMNS, type StepResult } from "@/lib/live/pathways";
 import { percent } from "@/lib/live/stats";
 import type { PathwayKind, Stats24h } from "@/types/er-live";
+import { BedName } from "./BedTile";
 
 const ROWS = 4;
 
@@ -61,7 +61,9 @@ export function PathwayPanel({ kind, tiles, stats }: PathwayPanelProps) {
         <tbody>
           {tiles.slice(0, ROWS).map((tile) => (
             <tr key={tile.id} className="h-8 border-b border-live-line last:border-b-0">
-              <th className="text-left text-lg font-bold leading-none">{bedLabel(tile)}</th>
+              <th className="text-left leading-none">
+                <BedName tile={tile} className="text-lg" />
+              </th>
               {tile.steps.map((step) => (
                 <td key={step.key} className="px-0.5">
                   <StepCell step={step} />

@@ -6,15 +6,23 @@ import type { Esi, PathwayKind } from "@/types/er-live";
 
 export const SITE_LABEL = "BPK ER";
 
+export interface BedZone {
+  label: string;
+  /** Acuity the zone is meant for. null = any. A guide, not a rule: see the bed picker. */
+  esi: Esi | null;
+  beds: readonly string[];
+}
+
 /**
- * Physical bed layout, one inner array per row on the TV. iMed has no ER beds:
- * the charge nurse places patients on these. Assumed, not yet confirmed.
+ * Physical bed layout, as given by the hospital in Dec 2026. iMed has no ER
+ * beds: the charge nurse places patients on these. The names A1-A6 and B1-B3
+ * are ours until the names on the real beds are known.
  */
-export const BED_ROWS: readonly (readonly string[])[] = [
-  ["R1", "R2", "R3", "R4", "R5"],
-  ["Y1", "Y2", "Y3", "Y4", "Y5"],
-  ["Y6", "Y7", "Y8", "Y9", "Y10"],
-  ["G1", "G2", "G3", "G4", "G5"],
+export const BED_ZONES: readonly BedZone[] = [
+  { label: "ห้อง CPR", esi: 1, beds: ["CPR"] },
+  { label: "ห้องหัตถการ", esi: null, beds: ["หัตถการ"] },
+  { label: "ESI 2", esi: 2, beds: ["A1", "A2", "A3", "A4", "A5", "A6"] },
+  { label: "ESI 3", esi: 3, beds: ["B1", "B2", "B3"] },
 ];
 
 /**

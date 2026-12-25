@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { encounterSchema } from "@/types/er-live";
 import { isValidIsoDate } from "@/lib/format";
+import { BED_IDS, placeName } from "../beds";
 import { maskName } from "../privacy";
 import { LiveService } from "../service";
 import { getLiveSource } from "../sources";
@@ -128,6 +129,24 @@ describe("simulator", () => {
         assert.ok(!parsed.departedAt || Date.parse(parsed.departedAt) <= now.getTime());
       }
     }
+  });
+
+  it("never puts two patients on one bed, or anyone on a bed that does not exist", () => {
+    for (let minute = 0; minute < 30; minute += 1) {
+      const { demoPlacements = {} } = simulatedFeed(new Date(T0 + minute * 60_000));
+      const beds = Object.values(demoPlacements).flatMap((p) => (p.kind === "bed" ? [p.bed] : []));
+      assert.equal(new Set(beds).size, beds.length, `minute ${minute}`);
+      assert.deepEqual(beds.filter((bed) => !BED_IDS.includes(bed)), []);
+    }
+  });
+});
+
+describe("bed layout", () => {
+  it("matches what the hospital gave: CPR room, procedure room, 6 for ESI 2, 3 for ESI 3", () => {
+    assert.equal(BED_IDS.length, 11);
+    assert.equal(new Set(BED_IDS).size, 11);
+    assert.equal(placeName("CPR"), "ห้อง CPR");
+    assert.equal(placeName("A1"), "เตียง A1");
   });
 });
 

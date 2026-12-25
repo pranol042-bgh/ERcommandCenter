@@ -5,6 +5,7 @@ import { EsiBadge } from "@/components/live/BedTile";
 import { StepCell } from "@/components/live/PathwayPanel";
 import { TimeChip } from "@/components/live/TimeChip";
 import { PATHWAY_LABELS } from "@/config/er-live.config";
+import { placeName } from "@/lib/live/beds";
 import type { Tile } from "@/lib/live/board";
 import { countdown, clockTime, stay } from "@/lib/live/format";
 import { PATHWAY_COLUMNS } from "@/lib/live/pathways";
@@ -112,6 +113,7 @@ export function CasePanel({ enc, tile, occupants, nextUnplaced, onOpen, onClose,
         <Section title={tile.unplaced ? "ผู้ป่วยอยู่เตียงไหน" : "ย้ายไปไหน"} note="iMed ไม่มีข้อมูลเตียง" urgent>
           <BedPicker
             bed={tile.bed}
+            esi={tile.esi}
             occupants={occupants}
             hasDisposition={enc.dispositionAt !== null}
             busy={busy}
@@ -127,7 +129,7 @@ export function CasePanel({ enc, tile, occupants, nextUnplaced, onOpen, onClose,
         <Section title="ตำแหน่ง">
           <div className="flex items-center gap-3">
             <span className="flex-1 text-2xl font-bold">
-              {tile.bed ? `เตียง ${tile.bed}` : "นั่งรอ ไม่ได้ใช้เตียง"}
+              {tile.bed ? placeName(tile.bed) : "นั่งรอ ไม่ได้ใช้เตียง"}
             </span>
             <Button onClick={() => setMoving(true)}>{tile.bed ? "ย้ายเตียง" : "ลงเตียง"}</Button>
           </div>
@@ -168,9 +170,9 @@ export function CasePanel({ enc, tile, occupants, nextUnplaced, onOpen, onClose,
             {tile.tasks.length === 0 && !tile.gcsDrop ? (
               <p className="text-live-soft">ไม่มีงานที่ใกล้ครบหรือเกินเวลา ({tile.phase})</p>
             ) : null}
-            {tile.next ? (
+            {tile.upcoming[0] ? (
               <p className="text-live-soft">
-                ถัดไป {tile.next.action} · {countdown(tile.next.clock)} น.
+                ถัดไป {tile.upcoming[0].action} · {countdown(tile.upcoming[0].clock)} น.
               </p>
             ) : null}
           </Section>
@@ -365,7 +367,7 @@ function describe(op: CaseEvent["op"]): string {
 function describePlacement(placement: Placement): string {
   switch (placement.kind) {
     case "bed":
-      return `ลงเตียง ${placement.bed}`;
+      return `อยู่${placeName(placement.bed)}`;
     case "waiting":
       return "นั่งรอ ไม่ได้ใช้เตียง";
     case "left":

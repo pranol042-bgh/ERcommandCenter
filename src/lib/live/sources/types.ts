@@ -1,3 +1,4 @@
+import type { Placement } from "@/types/er-ops";
 export interface LiveFeed {
   /**
    * When this data was true in the HIS. For a read replica use the replay
@@ -12,10 +13,10 @@ export interface LiveFeed {
    */
   closed: unknown[];
   /**
-   * Demo only: beds as if a charge nurse had already recorded them, by visit id.
+   * Demo only: places as if a charge nurse had already recorded them, by visit id.
    * iMed has no beds for the ER, so a real source never sets this.
    */
-  demoBeds?: Record<string, string>;
+  demoPlacements?: Record<string, Placement>;
 }
 
 export interface LiveSource {

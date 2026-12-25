@@ -49,11 +49,11 @@ describe("urgency order", () => {
     const lab = { id: "o", type: "lab" as const, label: "CBC", orderedAt: at(5) };
     const board = buildBoard(
       [
-        patient({ id: "lab", bed: "G1", orders: [lab] }),
-        patient({ id: "stay", bed: "Y2", esi: 2 }),
+        patient({ id: "lab", bed: "B1", orders: [lab] }),
+        patient({ id: "stay", bed: "A2", esi: 2 }),
         patient({
           id: "sepsis",
-          bed: "R1",
+          bed: "CPR",
           esi: 1,
           pathway: {
             kind: "sepsis", recognizedAt: at(80), likelihood: "shock",
@@ -103,7 +103,7 @@ describe("next step", () => {
       ms(20)
     );
     assert.equal(tile.tasks.length, 0);
-    assert.equal(tile.next?.action, "ส่ง Primary PCI");
+    assert.equal(tile.upcoming[0].action, "ส่ง Primary PCI");
   });
 });
 
@@ -116,7 +116,7 @@ describe("nobody disappears", () => {
 
   it("keeps both patients when a bed is assigned twice", () => {
     const board = buildBoard([patient({ id: "a" }), patient({ id: "b" })], ms(10));
-    assert.equal(board.beds.flat().find((b) => b.id === "Y1")?.occupants.length, 2);
+    assert.equal(board.zones.flatMap((z) => z.beds).find((b) => b.id === "A1")?.occupants.length, 2);
     assert.equal(board.census.total, 2);
   });
 
