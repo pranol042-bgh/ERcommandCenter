@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { buildBoard } from "@/lib/live/board";
 import { at, patient, T0 } from "@/lib/live/__tests__/helpers";
-import { byBed, tilesFor } from "../views";
+import { actionQueue, isLate, isUnfollowed, pendingIn, tilesFor } from "../views";
 
 const now = T0 + 20 * 60_000;
 const lab = (id: string) => ({ id, type: "lab" as const, label: id, orderedAt: at(5), completedAt: null });
@@ -22,7 +22,8 @@ describe("overview drill-down", () => {
     assert.equal(ids("all").length, board.census.total);
     assert.deepEqual(ids("unplaced"), ["nowhere"]);
     assert.deepEqual(ids("sla:lab"), ["green", "red"]);
-    assert.equal(ids("act").length, board.queue.length);
+    assert.equal(ids("late").length + ids("near").length, actionQueue(board).length);
+    assert.deepEqual(ids("unbedded"), ["chair", "nowhere"]);
   });
 
   it("finds a patient forgotten at the OPD in front of the ER", () => {
@@ -33,9 +34,19 @@ describe("overview drill-down", () => {
     assert.deepEqual([found("all"), found("opd"), found("long_stay")], [0, 1, 1]);
   });
 
-  it("lists by bed with bedless patients on top", () => {
-    const order = byBed(board.tiles).map((tile) => tile.id);
-    assert.deepEqual(order.slice(2), ["red", "green"]);
+  it("shows the clock of the number that was pressed, not the patient's most urgent one", () => {
+    const enc = patient({
+      id: "two",
+      orders: [
+        { ...lab("CBC"), orderedAt: at(5) },
+        { id: "film", type: "xray" as const, label: "CXR", orderedAt: at(10), completedAt: null },
+      ],
+    });
+    const later = T0 + 80 * 60_000;
+    const [tile] = buildBoard([enc], later).tiles;
+    assert.equal(pendingIn("sla:lab", tile, enc, later)?.action, "ตามผล CBC");
+    assert.equal(pendingIn("sla:xray", tile, enc, later)?.action, "ตามผล CXR");
+    assert.equal(pendingIn("sla:ct", tile, enc, later), null);
   });
 });
 
@@ -59,10 +70,25 @@ describe("following up", () => {
 
   it("keeps a falling GCS on the list until somebody follows it up", () => {
     const open = buildBoard([falling()], now);
-    assert.deepEqual(tilesFor("act", open, [], now).map((t) => t.id), ["gcs"]);
+    assert.deepEqual(actionQueue(open).map((t) => t.id), ["gcs"]);
     const { key } = open.tiles[0].gcsDrop!;
     const done = buildBoard([falling({ acks: { [key]: at(19) } })], now);
-    assert.deepEqual(tilesFor("act", done, [], now), []);
+    assert.deepEqual(actionQueue(done), []);
+  });
+
+  it("puts a falling GCS before every clock, and counts it as late although it has none", () => {
+    const board = buildBoard([late(), falling()], later);
+    assert.equal(actionQueue(board)[0].id, "gcs");
+    assert.ok(isLate(board.tiles.find((t) => t.id === "gcs")!));
+  });
+
+  it("stays unfollowed until every overdue task has been taken on", () => {
+    const orders = [lab("CBC"), lab("Lactate")];
+    const at70 = (acks: Record<string, string>) =>
+      buildBoard([patient({ id: "p", orders, ops: { acks } })], later).tiles[0];
+    const [first, second] = at70({}).tasks;
+    assert.equal(isUnfollowed(at70({ [first.key]: at(69) })), true);
+    assert.equal(isUnfollowed(at70({ [first.key]: at(69), [second.key]: at(69) })), false);
   });
 
   it("does not stop the clock, but lets untouched work of the same urgency go first", () => {
