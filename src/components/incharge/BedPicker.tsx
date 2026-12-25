@@ -1,12 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { BED_ZONES } from "@/config/er-live.config";
-import { placeName } from "@/lib/live/beds";
+import {
+  BED_ZONES,
+  EXTRA_CELL,
+  FLOOR_PLAN,
+  OPD_ESI,
+  WAITING_CELL,
+} from "@/config/er-live.config";
+import { PLAN_CELLS, placeName, zoneOf } from "@/lib/live/beds";
 import type { Tile } from "@/lib/live/board";
 import type { CaseCommand } from "@/types/er-ops";
 import type { SendResult } from "./api";
 import { Button } from "./Button";
+
+const EXTRA_BEDS = BED_ZONES.filter((zone) => zone.extra).flatMap((zone) => zone.beds);
 
 type PlaceCommand = Extract<CaseCommand, { type: "place" }>;
 
@@ -89,52 +97,60 @@ export function BedPicker({ bed: ownBed, esi, occupants, hasDisposition, busy, s
     );
   }
 
+  const bedButton = (bed: string) => {
+    const occupant = occupants.get(bed);
+    const own = bed === ownBed;
+    const zone = zoneOf(bed);
+    const tone = own
+      ? "bg-live-ink text-live-page"
+      : occupant
+        ? "border border-live-line text-live-faint"
+        : zone?.esi === esi && esi !== null
+          ? "bg-live-accent text-live-page"
+          : "border-2 border-live-accent bg-live-raised";
+    return (
+      <button
+        key={bed}
+        type="button"
+        disabled={busy || own}
+        onClick={() => choose(bed)}
+        className={`min-h-14 min-w-0 cursor-pointer rounded-md px-1 py-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-live-ink disabled:cursor-default ${tone}`}
+      >
+        <span className="block text-lg leading-tight font-bold">{bed}</span>
+        <span className="block truncate text-sm leading-tight">
+          {own ? "อยู่ที่นี่" : occupant ? occupantLine(occupant) : zone?.esi ? `ว่าง · ESI ${zone.esi}` : "ว่าง"}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="grid grid-cols-6 gap-1.5">
-        {BED_ZONES.map((zone) => {
-          const room = zone.beds.length === 1;
-          const matches = esi !== null && zone.esi === esi;
-          return (
-            <fieldset key={zone.label} className={`min-w-0 ${room ? "col-span-3" : "col-span-6"}`}>
-              <legend className={`text-sm ${matches ? "font-bold text-live-accent" : "text-live-soft"}`}>
-                {zone.label}
-                {matches ? " · ตรงกับผู้ป่วย" : ""}
-              </legend>
-              <div className={`grid gap-1.5 ${room ? "" : "grid-cols-3"}`}>
-                {zone.beds.map((bed) => {
-                  const occupant = occupants.get(bed);
-                  const own = bed === ownBed;
-                  return (
-                    <button
-                      key={bed}
-                      type="button"
-                      disabled={busy || own}
-                      onClick={() => choose(bed)}
-                      className={`min-h-14 min-w-0 cursor-pointer rounded-md px-1 py-1 text-center focus-visible:outline-2 focus-visible:outline-live-accent disabled:cursor-default ${
-                        own
-                          ? "bg-live-ink text-live-page"
-                          : occupant
-                            ? "border border-live-line text-live-faint"
-                            : "border-2 border-live-accent bg-live-raised"
-                      }`}
-                    >
-                      <span className="block text-lg leading-tight font-bold">{bed}</span>
-                      <span className="block truncate text-sm leading-tight">
-                        {own ? "อยู่ที่นี่" : occupant ? occupantLine(occupant) : "ว่าง"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-          );
-        })}
+      <p className="text-sm text-live-soft">
+        ผังตามห้องจริง{esi && BED_ZONES.some((zone) => zone.esi === esi) ? ` · ช่องสีฟ้า = ว่างและตรงกับ ESI ${esi}` : ""}
+      </p>
+      <div
+        className="grid gap-1.5"
+        style={{ gridTemplateColumns: `repeat(${FLOOR_PLAN[0].length}, minmax(0, 1fr))` }}
+      >
+        {PLAN_CELLS.map(({ name, area }) => (
+          <div key={name} className="grid gap-1.5" style={{ gridArea: area }}>
+            {name === WAITING_CELL ? (
+              <Button disabled={busy} onClick={() => place({ placement: { kind: "waiting" } })}>
+                นั่งรอ ไม่ได้ใช้เตียง
+              </Button>
+            ) : (
+              (name === EXTRA_CELL ? EXTRA_BEDS : [name]).map(bedButton)
+            )}
+          </div>
+        ))}
       </div>
-      <div className="grid grid-cols-2 gap-1.5">
-        <Button disabled={busy} onClick={() => place({ placement: { kind: "waiting" } })}>
-          นั่งรอ ไม่ได้ใช้เตียง
-        </Button>
+      <div className="grid auto-cols-fr grid-flow-col gap-1.5">
+        {esi && OPD_ESI.includes(esi) ? (
+          <Button disabled={busy} onClick={() => place({ placement: { kind: "none" } })}>
+            ไปตรวจที่ OPD หน้า ER
+          </Button>
+        ) : null}
         <Button disabled={busy} onClick={() => setAsking({ about: "left" })}>
           ออกจาก ER แล้ว
         </Button>
@@ -144,7 +160,7 @@ export function BedPicker({ bed: ownBed, esi, occupants, hasDisposition, busy, s
   );
 }
 
-const occupantLine = ({ displayName, esi }: Tile) => `${esi ? `ESI ${esi} · ` : ""}${displayName}`;
+const occupantLine = ({ displayName, esi }: Tile) => `${esi ? `ESI ${esi} ` : ""}${displayName}`;
 
 interface QuestionProps {
   title: string;

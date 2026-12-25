@@ -14,7 +14,7 @@ export function ActionQueue({ queue }: { queue: Tile[] }) {
           const task = tile.tasks[0];
           return (
             <li key={tile.id} className="flex h-[3.25rem] items-center gap-3 border-t border-live-line">
-              <BedName tile={tile} className="w-14 shrink-0 text-xl" />
+              <BedName tile={tile} className="w-16 shrink-0 text-xl" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-lg font-semibold leading-snug">{task.action}</span>
                 <span className="block truncate text-sm leading-snug text-live-soft">

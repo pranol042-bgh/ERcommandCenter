@@ -5,7 +5,7 @@ import { slaClocks } from "@/lib/live/sla";
 import type { BoardEncounter, PathwayKind, SlaKey } from "@/types/er-live";
 
 /** Every number in the overview opens the patients behind it. */
-export type ViewKey = "all" | "unplaced" | "act" | "esi2" | "long_stay" | PathwayKind | `sla:${SlaKey}`;
+export type ViewKey = "all" | "unplaced" | "opd" | "act" | "esi2" | "long_stay" | PathwayKind | `sla:${SlaKey}`;
 
 const isSlaView = (view: ViewKey): view is `sla:${SlaKey}` => view.startsWith("sla:");
 
@@ -38,9 +38,12 @@ export function tilesFor(
     );
     return board.tiles.filter((tile) => waiting.has(tile.id));
   }
+  const inEr = board.tiles.filter((tile) => !tile.atOpd);
   switch (view) {
     case "unplaced":
       return board.tiles.filter((tile) => tile.unplaced);
+    case "opd":
+      return board.opd;
     case "act":
       return board.tiles
         .filter(needsAction)
@@ -48,13 +51,13 @@ export function tilesFor(
     case "esi2":
       return board.esi2;
     case "long_stay":
-      return board.tiles.filter((tile) => tile.stayMinutes > LONG_STAY_MINUTES);
+      return inEr.filter((tile) => tile.stayMinutes > LONG_STAY_MINUTES);
     case "acs":
     case "sepsis":
     case "head_injury":
       return board.pathways[view];
     default:
-      return board.tiles;
+      return inEr;
   }
 }
 

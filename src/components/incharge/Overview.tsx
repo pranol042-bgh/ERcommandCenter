@@ -24,8 +24,9 @@ export function Overview({ board, stats, view, onView }: Props) {
   return (
     <nav aria-label="ภาพรวม ER" className="flex flex-col gap-3">
       <Group title="ตอนนี้">
-        {row("all", "ผู้ป่วยใน ER", board.tiles.length)}
+        {row("all", "ผู้ป่วยใน ER", board.census.total)}
         {row("unplaced", "ยังไม่ระบุเตียง", board.tiles.filter((t) => t.unplaced).length)}
+        {row("opd", "ไป OPD หน้า ER", board.opd.length, overdue(board.opd))}
         {row("act", "ต้องทำตอนนี้", board.tiles.filter(needsAction).length, overdue(board.queue))}
         {row("long_stay", "อยู่เกิน 4 ชม.", board.census.longStay)}
       </Group>

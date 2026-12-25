@@ -2,26 +2,31 @@ import type { Tile } from "@/lib/live/board";
 import { bedLabel, stay } from "@/lib/live/format";
 import { EsiBadge, PatientLine } from "./BedTile";
 
-const COLUMNS = 4;
+const COLUMNS = 3;
 const ROWS = 3;
 
-/** With 11 beds many patients never get one, so they have a place of their own. */
-export function Unbedded({ tiles }: { tiles: Tile[] }) {
+/** With 11 beds many patients wait without one, so they have a place of their own. */
+export function Unbedded({ tiles, opd }: { tiles: Tile[]; opd: Tile[] }) {
+  const opdLate = opd.filter((tile) => tile.tasks[0]?.clock.status === "overdue").length;
   const unplaced = tiles.filter((tile) => tile.unplaced).length;
   const cells = COLUMNS * ROWS;
   // The last cell says how many did not fit.
   const shown = tiles.length > cells ? tiles.slice(0, cells - 1) : tiles;
   return (
-    <section className="rounded-lg bg-live-card px-3 py-1.5">
+    <section className="min-w-0 rounded-lg bg-live-card px-3 py-1.5">
       <div className="flex items-baseline justify-between">
         <h2 className="text-lg leading-normal font-bold">
           ไม่ได้อยู่ในเตียง <span className="text-base font-semibold text-live-soft">{tiles.length} ราย</span>
         </h2>
-        <span className="text-sm text-live-soft">? ยังไม่ระบุเตียง {unplaced} ราย</span>
+        <span className="text-base text-live-soft">
+          ยังไม่ระบุเตียง <b className="text-live-ink">{unplaced}</b> · ไป OPD หน้า ER{" "}
+          <b className="text-live-ink">{opd.length}</b>
+          {opdLate > 0 ? ` (เกินเวลา ${opdLate})` : ""}
+        </span>
       </div>
       <ul
-        className="grid grid-flow-col grid-cols-4 gap-x-4"
-        style={{ gridTemplateRows: `repeat(${ROWS}, 2rem)` }}
+        className="grid grid-flow-col grid-cols-3 gap-x-4"
+        style={{ gridTemplateRows: `repeat(${ROWS}, 1.9rem)` }}
       >
         {shown.map((tile) => (
           <li key={tile.id} className="flex min-w-0 items-center gap-2 border-t border-live-line text-base">
@@ -39,7 +44,6 @@ export function Unbedded({ tiles }: { tiles: Tile[] }) {
           </li>
         ) : null}
       </ul>
-      {tiles.length === 0 ? <p className="-mt-24 h-24 text-base text-live-soft">ทุกคนอยู่ในเตียงแล้ว</p> : null}
     </section>
   );
 }

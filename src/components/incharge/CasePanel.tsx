@@ -126,10 +126,10 @@ export function CasePanel({ enc, tile, occupants, nextUnplaced, onOpen, onClose,
           />
         </Section>
       ) : (
-        <Section title="ตำแหน่ง">
+        <Section title="ตำแหน่ง" note={tile.atOpd ? `ตามผลคัดกรอง ESI ${tile.esi}` : undefined}>
           <div className="flex items-center gap-3">
             <span className="flex-1 text-2xl font-bold">
-              {tile.bed ? placeName(tile.bed) : "นั่งรอ ไม่ได้ใช้เตียง"}
+              {tile.bed ? placeName(tile.bed) : tile.atOpd ? "ตรวจที่ OPD หน้า ER" : "นั่งรอ ไม่ได้ใช้เตียง"}
             </span>
             <Button onClick={() => setMoving(true)}>{tile.bed ? "ย้ายเตียง" : "ลงเตียง"}</Button>
           </div>

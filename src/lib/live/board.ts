@@ -6,6 +6,7 @@ import {
   IMMINENT_MINUTES,
   LATE_ENTRY_MINUTES,
   LONG_STAY_MINUTES,
+  OPD_ESI,
   TARGETS,
 } from "@/config/er-live.config";
 import type { BoardEncounter, ClinicalEncounter, Esi, PathwayKind, SlaKey } from "@/types/er-live";
@@ -37,6 +38,11 @@ export interface Tile {
   bed: string | null;
   /** Nobody has said yet whether this patient is on a bed. */
   unplaced: boolean;
+  /**
+   * Seen at the OPD in front of the ER. Follows from the ESI, so a patient
+   * re-triaged upward stops being "at the OPD" and needs a bed at once.
+   */
+  atOpd: boolean;
   plan: CaseOps["plan"];
   temporary: boolean;
   displayName: string;
@@ -67,13 +73,18 @@ export interface SlaLive {
 }
 
 export interface Board {
-  /** Everyone in the ER, most urgent first. */
+  /** Everyone, including those at the OPD, most urgent first. */
   tiles: Tile[];
-  zones: { label: string; beds: { id: string; occupants: Tile[] }[] }[];
+  /** Who is on each bed. */
+  occupants: ReadonlyMap<string, Tile[]>;
+  /** Normal capacity; beds put up for an overflow are counted apart. */
   bedCount: number;
   occupiedBeds: number;
-  /** Everyone without a recognised bed, so nobody can drop off the screen. */
+  occupiedExtraBeds: number;
+  /** Everyone in the ER without a recognised bed, so nobody can drop off the screen. */
   unbedded: Tile[];
+  /** At the OPD in front of the ER. Still timed, but not in the ER census. */
+  opd: Tile[];
   /** Patients with something to act on, most urgent first. */
   queue: Tile[];
   esi2: Tile[];
@@ -144,6 +155,7 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
     enc.esi === 2 ? runClock(enc.arrivedAt, enc.departedAt, TARGETS.esi2Stay.minutes, now) : null;
 
   const { placement, plan, acks } = enc.ops;
+  const atOpd = placement.kind === "none" && enc.esi !== null && OPD_ESI.includes(enc.esi);
   const running: Task[] = [];
   const run = (id: string, task: Pick<Task, "action" | "owner" | "clock" | "rank">) => {
     const key = `${id}@${task.clock.dueAt}`;
@@ -180,7 +192,8 @@ export function toTile(enc: BoardEncounter, now: number): Tile {
   return {
     id: enc.id,
     bed: placement.kind === "bed" ? placement.bed : null,
-    unplaced: placement.kind === "none",
+    unplaced: placement.kind === "none" && !atOpd,
+    atOpd,
     plan,
     temporary: enc.temporary,
     displayName: enc.displayName,
@@ -211,10 +224,11 @@ function compareTiles(a: Tile, b: Tile): number {
 export function buildBoard(encounters: readonly BoardEncounter[], now: number): Board {
   const tiles = encounters.map((enc) => toTile(enc, now)).sort(compareTiles);
 
-  const zones = BED_ZONES.map(({ label, beds }) => ({
-    label,
-    beds: beds.map((id) => ({ id, occupants: tiles.filter((t) => t.bed === id) })),
-  }));
+  const inEr = tiles.filter((t) => !t.atOpd);
+  const occupants = new Map(BED_IDS.map((id) => [id, tiles.filter((t) => t.bed === id)]));
+  const bedsOf = (extra: boolean) =>
+    BED_ZONES.filter((zone) => (zone.extra ?? false) === extra).flatMap((zone) => zone.beds);
+  const occupied = (beds: string[]) => beds.filter((id) => occupants.get(id)?.length).length;
 
   const sla = Object.fromEntries(
     (["triage", "doctor", "ecg", "lab", "xray", "ct", "consult", "boarding"] as const).map((key) => [
@@ -236,13 +250,15 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
 
   return {
     tiles,
-    zones,
-    bedCount: BED_IDS.length,
-    occupiedBeds: zones.flatMap((z) => z.beds).filter((b) => b.occupants.length > 0).length,
+    occupants,
+    bedCount: bedsOf(false).length,
+    occupiedBeds: occupied(bedsOf(false)),
+    occupiedExtraBeds: occupied(bedsOf(true)),
     // Not yet asked about first: those are the charge nurse's to sort out.
-    unbedded: tiles
+    unbedded: inEr
       .filter((t) => t.bed === null || !BED_IDS.includes(t.bed))
       .sort((a, b) => Number(b.unplaced) - Number(a.unplaced)),
+    opd: tiles.filter((t) => t.atOpd),
     queue: tiles.filter((t) => t.tasks.length > 0),
     esi2: tiles.filter((t) => t.esi2 !== null).sort((a, b) => b.stayMinutes - a.stayMinutes),
     pathways: {
@@ -252,10 +268,10 @@ export function buildBoard(encounters: readonly BoardEncounter[], now: number): 
     },
     sla,
     census: {
-      total: tiles.length,
+      total: inEr.length,
       awaitingTriage: encounters.filter((e) => !e.triagedAt).length,
       boarding: encounters.filter((e) => e.disposition === "admit" && e.dispositionAt).length,
-      longStay: tiles.filter((t) => t.stayMinutes > LONG_STAY_MINUTES).length,
+      longStay: inEr.filter((t) => t.stayMinutes > LONG_STAY_MINUTES).length,
     },
   };
 }

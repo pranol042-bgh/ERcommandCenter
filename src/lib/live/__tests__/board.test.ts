@@ -49,8 +49,8 @@ describe("urgency order", () => {
     const lab = { id: "o", type: "lab" as const, label: "CBC", orderedAt: at(5) };
     const board = buildBoard(
       [
-        patient({ id: "lab", bed: "B1", orders: [lab] }),
-        patient({ id: "stay", bed: "A2", esi: 2 }),
+        patient({ id: "lab", bed: "7", orders: [lab] }),
+        patient({ id: "stay", bed: "2", esi: 2 }),
         patient({
           id: "sepsis",
           bed: "CPR",
@@ -116,7 +116,7 @@ describe("nobody disappears", () => {
 
   it("keeps both patients when a bed is assigned twice", () => {
     const board = buildBoard([patient({ id: "a" }), patient({ id: "b" })], ms(10));
-    assert.equal(board.zones.flatMap((z) => z.beds).find((b) => b.id === "A1")?.occupants.length, 2);
+    assert.equal(board.occupants.get("1")?.length, 2);
     assert.equal(board.census.total, 2);
   });
 
@@ -125,6 +125,42 @@ describe("nobody disappears", () => {
     assert.equal(board.census.awaitingTriage, 1);
     assert.equal(board.queue[0].tasks[0].action, "คัดกรอง");
     assert.equal(board.queue[0].tasks[0].clock.status, "overdue");
+  });
+});
+
+describe("ESI 4 seen at the OPD in front of the ER", () => {
+  const minor = (over = {}) => patient({ id: "minor", bed: null, esi: 4, doctorSeenAt: null, ...over });
+
+  it("is not asked for a bed or counted in the ER, but is still timed", () => {
+    const board = buildBoard([minor(), patient({ id: "er" })], ms(80));
+    assert.equal(board.census.total, 1);
+    assert.deepEqual(board.unbedded, []);
+    assert.deepEqual(board.opd.map((t) => [t.id, t.unplaced]), [["minor", false]]);
+    assert.ok(board.queue.some((t) => t.id === "minor" && t.tasks[0].clock.status === "overdue"));
+  });
+
+  it("needs a bed at once when re-triaged upward", () => {
+    const board = buildBoard([minor({ esi: 2, previousEsi: 4 })], ms(20));
+    assert.deepEqual(board.opd, []);
+    assert.equal(board.unbedded[0].unplaced, true);
+  });
+
+  it("is in the ER like anyone else once given a bed, e.g. for stitches", () => {
+    const board = buildBoard([minor({ bed: "OR minor" })], ms(20));
+    assert.deepEqual(board.opd, []);
+    assert.equal(board.occupiedBeds, 1);
+  });
+
+  it("is not assumed before triage", () => {
+    const board = buildBoard([minor({ esi: null, triagedAt: null })], ms(2));
+    assert.equal(board.tiles[0].unplaced, true);
+  });
+});
+
+describe("extra beds", () => {
+  it("are counted apart from the normal 11", () => {
+    const board = buildBoard([patient({ id: "a" }), patient({ id: "b", bed: "เสริม 1" })], ms(10));
+    assert.deepEqual([board.occupiedBeds, board.occupiedExtraBeds, board.bedCount], [1, 1, 11]);
   });
 });
 

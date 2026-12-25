@@ -3,8 +3,8 @@ import type { Board } from "@/lib/live/board";
 export function CensusCard({ board }: { board: Board }) {
   const { census } = board;
   const items = [
-    { label: "ผู้ป่วยใน ER", value: census.total },
-    { label: "เตียงที่ใช้", value: board.occupiedBeds, of: board.bedCount },
+    { label: "ผู้ป่วยใน ER", value: census.total, note: board.opd.length ? `+OPD ${board.opd.length}` : null },
+    { label: "เตียงที่ใช้", value: board.occupiedBeds, of: board.bedCount, note: board.occupiedExtraBeds ? `+เสริม ${board.occupiedExtraBeds}` : null },
     { label: "รอคัดกรอง", value: census.awaitingTriage },
     { label: "รอเตียง admit", value: census.boarding },
     { label: "อยู่เกิน 4 ชม.", value: census.longStay },
@@ -18,6 +18,7 @@ export function CensusCard({ board }: { board: Board }) {
             {item.value}
             {item.of ? <span className="text-2xl font-semibold text-live-soft">/{item.of}</span> : null}
           </div>
+          {item.note ? <div className="mt-1 text-base leading-tight font-semibold text-live-soft">{item.note}</div> : null}
         </div>
       ))}
     </section>

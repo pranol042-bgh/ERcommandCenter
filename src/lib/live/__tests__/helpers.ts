@@ -11,7 +11,7 @@ export const ms = (minutes: number) => T0 + minutes * 60_000;
 type Overrides = Partial<EncounterInput> & { bed?: string | null; ops?: Partial<CaseOps> };
 
 /** A triaged, doctor-seen ESI 3 patient who arrived at T0, unless overridden. */
-export function patient({ bed = "A1", ops, ...over }: Overrides = {}): BoardEncounter {
+export function patient({ bed = "1", ops, ...over }: Overrides = {}): BoardEncounter {
   return toBoardEncounter(
     encounterSchema.parse({
       id: "P1",

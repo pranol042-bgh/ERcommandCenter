@@ -37,9 +37,7 @@ export function InchargeConsole({ initial, incharge }: { initial: LiveSnapshot; 
 
   const board = buildBoard(snapshot.encounters, now);
   const occupants = new Map(
-    board.zones
-      .flatMap((zone) => zone.beds)
-      .flatMap(({ id, occupants: [first] }): [string, Tile][] => (first ? [[id, first]] : []))
+    [...board.occupants].flatMap(([id, [first]]): [string, Tile][] => (first ? [[id, first]] : []))
   );
   const unplaced = board.tiles.filter((tile) => tile.unplaced);
   const shown = tilesFor(view, board, snapshot.encounters, now);

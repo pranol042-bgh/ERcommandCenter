@@ -20,10 +20,23 @@ export function PatientLine({ tile }: { tile: Tile }) {
   return <span className="truncate">{who.join(" · ")}</span>;
 }
 
-/** A bed in a narrow column. Room names are longer than "A1", so they are set smaller. */
+/** A bed in a narrow column. Names longer than a number are set smaller. */
 export function BedName({ tile, className }: { tile: Tile; className: string }) {
   const label = bedLabel(tile);
-  return <span className={`font-bold ${label.length > 3 ? "!text-sm" : ""} ${className}`}>{label}</span>;
+  return <span className={`font-bold whitespace-nowrap ${label.length > 3 ? "!text-sm" : ""} ${className}`}>{label}</span>;
+}
+
+/**
+ * Only guideline care and the ESI 2 KPI tint the whole tile. If a late ankle
+ * film glowed as red as a missing ECG, staff would learn to ignore both.
+ */
+function toneOf(tile: Tile): string {
+  const top = tile.tasks[0];
+  if (!top) return "border-l-live-line bg-live-card";
+  if (top.clock.status === "overdue") {
+    return `border-l-live-over ${top.rank === 3 ? "bg-live-card" : "bg-live-over-wash"}`;
+  }
+  return `border-l-live-warn ${top.rank === 3 ? "bg-live-card" : "bg-live-warn-wash"}`;
 }
 
 interface BedTileProps {
@@ -50,16 +63,8 @@ export function BedTile({ id, occupants, zone, tall = false }: BedTileProps) {
 
   const top = tile.tasks[0];
   const next = tile.upcoming[0];
-  // Only guideline care and the ESI 2 KPI tint the whole tile. If a late ankle
-  // film glowed as red as a missing ECG, staff would learn to ignore both.
-  const tone = !top
-    ? "border-l-live-line bg-live-card"
-    : top.clock.status === "overdue"
-      ? `border-l-live-over ${top.rank === 3 ? "bg-live-card" : "bg-live-over-wash"}`
-      : `border-l-live-warn ${top.rank === 3 ? "bg-live-card" : "bg-live-warn-wash"}`;
-
   return (
-    <div className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-l-[0.375rem] px-3 pt-1.5 pb-1.5 ${tone}`}>
+    <div className={`relative flex min-w-0 flex-col overflow-hidden rounded-lg border-l-[0.375rem] px-3 pt-1.5 pb-1.5 ${toneOf(tile)}`}>
       <div className="flex items-center gap-2">
         <span className="text-2xl font-bold leading-tight">{id}</span>
         <EsiBadge esi={tile.esi} />
@@ -113,6 +118,39 @@ export function BedTile({ id, occupants, zone, tall = false }: BedTileProps) {
       {tall ? <MoreTasks tile={tile} /> : null}
 
       {tile.esi2 ? <StayBar elapsed={tile.esi2.elapsedMinutes} target={tile.esi2.targetMinutes} /> : null}
+    </div>
+  );
+}
+
+/** Two lines, for the beds put up when the ER overflows. */
+export function SlimBedTile({ id, occupants }: { id: string; occupants: Tile[] }) {
+  const [tile] = occupants;
+  if (!tile) {
+    return (
+      <div className="flex items-center justify-between rounded-lg border border-dashed border-live-line px-3 text-live-faint">
+        <span className="text-xl font-bold">{id}</span>
+        <span className="text-base">ว่าง</span>
+      </div>
+    );
+  }
+  const top = tile.tasks[0];
+  return (
+    <div className={`flex min-w-0 flex-col justify-center rounded-lg border-l-[0.375rem] px-3 ${toneOf(tile)}`}>
+      <div className="flex items-center gap-2 leading-tight">
+        <span className="shrink-0 text-lg font-bold">{id}</span>
+        <EsiBadge esi={tile.esi} />
+        <span className="flex min-w-0 flex-1 text-sm text-live-soft">
+          <PatientLine tile={tile} />
+        </span>
+        <span className="text-lg font-bold tabular-nums">{stay(tile.stayMinutes)}</span>
+      </div>
+      <div className="flex h-7 items-center justify-between gap-2 text-base">
+        <span className="truncate font-semibold">
+          {top?.ackedAt ? "✓ " : ""}
+          {top?.action ?? tile.phase}
+        </span>
+        {top ? <TimeChip clock={top.clock} extra={tile.tasks.length - 1} /> : null}
+      </div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { percent } from "@/lib/live/stats";
 import type { Tally } from "@/types/er-live";
 
 const AXIS_MAX = 180;
-/** Room a marker needs, in % of the axis. A room name is longer than "A1". */
+/** Room a marker needs, in % of the axis. A room name is longer than a number. */
 const markerWidth = (tile: Tile) => (bedLabel(tile).length > 3 ? 14 : 9);
 const LANES = 3;
 
@@ -95,7 +95,8 @@ export function Esi2Card({ tiles, tally, toObservation }: Props) {
               }`}
               style={{ left: `${left}%`, top: `${lane * 1.35}rem` }}
             >
-              {bedLabel(tile)}
+              {/* Boxed, so that bed 3 at 1:06 cannot be read as one number. */}
+              <span className="rounded-sm bg-live-page/30 px-1">{bedLabel(tile)}</span>
               <span className="ml-1 text-sm font-semibold tabular-nums">{stay(tile.stayMinutes)}</span>
             </span>
           ))}

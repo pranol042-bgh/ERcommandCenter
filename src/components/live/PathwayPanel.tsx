@@ -35,7 +35,7 @@ export function PathwayPanel({ kind, tiles, stats }: PathwayPanelProps) {
       <table className="w-full table-fixed border-collapse text-center">
         <thead>
           <tr className="text-sm leading-tight">
-            <th className="w-14 text-left font-normal text-live-faint">เตียง</th>
+            <th className="w-16 text-left font-normal text-live-faint">เตียง</th>
             {columns.map((column) => (
               <th key={column.key} className="px-0.5 pb-0.5 align-bottom font-semibold">
                 <span className="block truncate">{column.label}</span>

@@ -1,61 +1,47 @@
+import { BED_ZONES, EXTRA_CELL, FLOOR_PLAN, WAITING_CELL } from "@/config/er-live.config";
+import { PLAN_CELLS, zoneOf } from "@/lib/live/beds";
 import type { Board } from "@/lib/live/board";
-import { BedTile } from "./BedTile";
+import { BedTile, SlimBedTile } from "./BedTile";
+import { Unbedded } from "./Unbedded";
 
-const AREA_COLUMNS = 3;
+const EXTRA_BEDS = BED_ZONES.filter((zone) => zone.extra).flatMap((zone) => zone.beds);
 
-/**
- * Single rooms down the left, shared areas in rows of three beside them. The
- * first room (CPR) takes any spare height: its patient has the most going on.
- */
-export function BedArea({ zones }: { zones: Board["zones"] }) {
-  const rooms = zones.filter((zone) => zone.beds.length === 1);
-  const areas = zones.filter((zone) => zone.beds.length > 1);
-  const heights = areas.map((area) => Math.ceil(area.beds.length / AREA_COLUMNS));
-  const rows = Math.max(rooms.length, heights.reduce((sum, height) => sum + height, 0));
-  const spare = rows - rooms.length;
-
+/** The room as it is, seen from above. */
+export function BedArea({ board }: { board: Board }) {
+  const cell = (name: string, rows: number) => {
+    if (name === WAITING_CELL) return <Unbedded tiles={board.unbedded} opd={board.opd} />;
+    if (name === EXTRA_CELL) {
+      return (
+        <div className="grid min-h-0 auto-rows-fr gap-2">
+          {EXTRA_BEDS.map((id) => (
+            <SlimBedTile key={id} id={id} occupants={board.occupants.get(id) ?? []} />
+          ))}
+        </div>
+      );
+    }
+    const zone = zoneOf(name);
+    return (
+      <BedTile
+        id={name}
+        occupants={board.occupants.get(name) ?? []}
+        zone={zone && zone.beds.length > 1 ? `โซน ${zone.label}` : undefined}
+        tall={rows > 1}
+      />
+    );
+  };
   return (
     <div
-      className="grid min-h-0 flex-1 grid-cols-4 gap-2"
-      style={{ gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
+      className="grid min-h-0 gap-2"
+      style={{
+        gridTemplateColumns: `repeat(${FLOOR_PLAN[0].length}, minmax(0, 1fr))`,
+        gridTemplateRows: `repeat(${FLOOR_PLAN.length}, minmax(0, 1fr))`,
+      }}
     >
-      {rooms.map((room, index) => (
-        <Cell
-          key={room.label}
-          column={1}
-          row={index === 0 ? 1 : 1 + spare + index}
-          span={index === 0 ? 1 + spare : 1}
-        >
-          <BedTile {...room.beds[0]} tall={index === 0 && spare > 0} />
-        </Cell>
+      {PLAN_CELLS.map(({ name, area, rows }) => (
+        <div key={name} className="grid min-h-0 min-w-0" style={{ gridArea: area }}>
+          {cell(name, rows)}
+        </div>
       ))}
-      {areas.flatMap((area, areaIndex) => {
-        const top = 1 + heights.slice(0, areaIndex).reduce((sum, height) => sum + height, 0);
-        return area.beds.map((bed, index) => (
-          <Cell
-            key={bed.id}
-            column={2 + (index % AREA_COLUMNS)}
-            row={top + Math.floor(index / AREA_COLUMNS)}
-          >
-            <BedTile {...bed} zone={`โซน ${area.label}`} />
-          </Cell>
-        ));
-      })}
-    </div>
-  );
-}
-
-interface CellProps {
-  column: number;
-  row: number;
-  span?: number;
-  children: React.ReactNode;
-}
-
-function Cell({ column, row, span = 1, children }: CellProps) {
-  return (
-    <div className="grid min-h-0 min-w-0" style={{ gridColumn: column, gridRow: `${row} / span ${span}` }}>
-      {children}
     </div>
   );
 }

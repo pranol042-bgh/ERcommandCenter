@@ -33,7 +33,7 @@ interface Scripted {
   triageSaved?: At;
   esi: Esi;
   retriage?: { at: At; esi: Esi };
-  /** `bed` null = seated. Left out where the demo wants the charge nurse to be asked. */
+  /** `bed` null = seated. Left out for ESI 4, and where the charge nurse is to be asked. */
   place?: { at: At; bed: string | null };
   doctor?: At;
   orders?: ScriptedOrder[];
@@ -90,7 +90,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-02", hn: "640099317", name: "นางบุญมี ศรีสุข", sex: "F", age: 71,
     complaint: "ไข้หนาวสั่น ซึม BP ต่ำ", arrived: -56, triaged: -54, esi: 2,
-    place: { at: -53, bed: "A1" }, doctor: -52,
+    place: { at: -53, bed: "1" }, doctor: -52,
     pathway: {
       kind: "sepsis", from: -50, likelihood: "shock", hypotension: true,
       lactate: -31, lactateValue: 5.2, culture: -28, antibiotic: 6, fluid: 40,
@@ -101,7 +101,7 @@ const ACTIVE: Scripted[] = [
     // A second ESI 1 while the only CPR room is taken.
     id: "SIM-03", hn: "660034472", name: "นายวิชัย ทองแท้", sex: "M", age: 34,
     complaint: "รถชน ซึม ปลุกตื่น", arrived: -48, triaged: -46, esi: 1,
-    place: { at: -46, bed: "A2" }, doctor: -46,
+    place: { at: -46, bed: "2" }, doctor: -46,
     pathway: {
       kind: "head_injury", from: -46, injured: -95, risk: -46, ctUrgency: "within_1h",
       ct: -20, report: -6, positive: true, neurosurgery: 18,
@@ -112,7 +112,7 @@ const ACTIVE: Scripted[] = [
   {
     // No HN yet: treatment started before registration.
     id: "TEMP-1", temporary: true, sex: "M", complaint: "MC ล้ม แผลที่ศีรษะ สับสน",
-    arrived: -7, triaged: -6, esi: 2, place: { at: -7, bed: "หัตถการ" }, doctor: -6,
+    arrived: -7, triaged: -6, esi: 2, place: { at: -7, bed: "OR minor" }, doctor: -6,
     pathway: {
       kind: "head_injury", from: -6, injured: -40, risk: -6, ctUrgency: "within_1h",
       ct: 14, report: 28, gcs: [[-6, 13], [22, 14]],
@@ -122,7 +122,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-04", hn: "580071203", name: "นายประเสริฐ แก้วมณี", sex: "M", age: 66,
     complaint: "COPD หายใจล้มเหลว ใส่ท่อ", arrived: -158, triaged: -157, esi: 1,
-    place: { at: -157, bed: "A3" }, doctor: -156,
+    place: { at: -157, bed: "3" }, doctor: -156,
     orders: [
       { type: "lab", label: "ABG", ordered: -150, done: -128 },
       { type: "xray", label: "CXR", ordered: -148, done: -120 },
@@ -132,7 +132,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-05", hn: "610045518", name: "นางสาวอรทัย พูนผล", sex: "F", age: 62,
     complaint: "แน่นหน้าอก เหงื่อแตก", arrived: -101, triaged: -98, esi: 2,
-    place: { at: -96, bed: "A4" }, doctor: -92,
+    place: { at: -96, bed: "4" }, doctor: -92,
     pathway: { kind: "acs", variant: "nste", ecg: -93, aspirin: -84, sampled: -82, troponin: -48, repeat: 16 },
     orders: [
       { type: "lab", label: "Troponin", ordered: -83, done: -48 },
@@ -144,14 +144,14 @@ const ACTIVE: Scripted[] = [
     // Chest pain with the ECG already past 10 minutes.
     id: "SIM-06", hn: "670002196", name: "นายธนากร วงศ์ไทย", sex: "M", age: 49,
     complaint: "จุกแน่นลิ้นปี่ 1 ชม.", arrived: -13, triaged: -10, esi: 2,
-    place: { at: -8, bed: "A5" }, doctor: -4,
+    place: { at: -8, bed: "5" }, doctor: -4,
     pathway: { kind: "acs", variant: "nste", ecg: 4, aspirin: 7, sampled: 5, troponin: 29 },
     orders: [{ type: "lab", label: "Troponin", ordered: 4, done: 29 }],
   },
   {
     id: "SIM-07", hn: "590018834", name: "นายสุเทพ มั่นคง", sex: "M", age: 77,
     complaint: "ปัสสาวะขุ่น ไข้สูง สับสน", arrived: -141, triaged: -138, esi: 2,
-    place: { at: -136, bed: "A6" }, doctor: -131,
+    place: { at: -136, bed: "6" }, doctor: -131,
     pathway: {
       kind: "sepsis", from: -131, likelihood: "probable",
       lactate: -112, lactateValue: 2.6, lactateRepeat: -14, culture: -52, antibiotic: -58,
@@ -161,7 +161,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-08", hn: "630077120", name: "นางลำไย ดวงจันทร์", sex: "F", age: 54,
     complaint: "ไข้ ไอ หอบเล็กน้อย", arrived: -74, triaged: -71, esi: 3,
-    place: { at: -66, bed: "B3" }, doctor: -52,
+    place: { at: -66, bed: "9" }, doctor: -52,
     pathway: { kind: "sepsis", from: -52, likelihood: "possible", lactate: -20, lactateValue: 1.6, culture: -18 },
     orders: [
       { type: "lab", label: "CBC, BUN/Cr", ordered: -50, done: 3 },
@@ -172,7 +172,7 @@ const ACTIVE: Scripted[] = [
     // Re-triaged upward: started as ESI 3, deteriorated in the queue.
     id: "SIM-09", hn: "550023679", name: "นายบุญเลิศ สายทอง", sex: "M", age: 74,
     complaint: "ล้มศีรษะกระแทก กิน warfarin", arrived: -92, triaged: -88, esi: 3,
-    retriage: { at: -66, esi: 2 }, place: { at: -64, bed: "B1" }, doctor: -62,
+    retriage: { at: -66, esi: 2 }, place: { at: -64, bed: "7" }, doctor: -62,
     pathway: {
       kind: "head_injury", from: -88, injured: -150, risk: -66, ctUrgency: "within_1h",
       ct: 7, report: 26, gcs: [[-88, 15], [-66, 14], [-34, 14], [2, 14], [29, 14]],
@@ -182,7 +182,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-10", hn: "680001145", name: "นางสาวกมลชนก รัตนา", sex: "F", age: 27,
     complaint: "ปวดท้องน้อยขวา", arrived: -112, triaged: -109, esi: 3,
-    place: { at: -100, bed: null }, doctor: -86,
+    place: { at: -100, bed: "เสริม 1" }, doctor: -86,
     orders: [
       { type: "lab", label: "CBC, UA, UPT", ordered: -72, done: 9 },
       { type: "consult", label: "ศัลย์", ordered: 10, done: 27 },
@@ -207,7 +207,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-13", hn: "570066041", name: "นายอนุชา เพชรรัตน์", sex: "M", age: 45,
     complaint: "ชักครั้งแรก หยุดแล้ว", arrived: -86, triaged: -84, esi: 2,
-    place: { at: -82, bed: "B2" }, doctor: -77,
+    place: { at: -82, bed: "8" }, doctor: -77,
     orders: [
       { type: "lab", label: "Electrolyte", ordered: -70, done: -28 },
       { type: "ct", label: "CT brain", ordered: -66, done: 13 },
@@ -217,18 +217,18 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-14", hn: "680034415", name: "นายก้องภพ ชูใจ", sex: "M", age: 22,
     complaint: "ข้อเท้าพลิก บวม", arrived: -96, triaged: -92, esi: 4,
-    place: { at: -70, bed: null }, doctor: -58,
+    doctor: -58,
     orders: [{ type: "xray", label: "X-ray ข้อเท้า", ordered: -52, done: 5 }],
   },
   {
     id: "SIM-15", hn: "690011728", name: "เด็กหญิงณิชา บุญรอด", sex: "F", age: 4,
     complaint: "ไข้ 2 วัน กินได้", arrived: -58, triaged: -55, esi: 4,
-    place: { at: -30, bed: null }, doctor: -21,
+    doctor: -21,
   },
   {
     id: "SIM-16", hn: "600029954", name: "นายมานพ คงทน", sex: "M", age: 38,
     complaint: "มีดบาดมือ เย็บแล้ว", arrived: -88, triaged: -85, esi: 4,
-    place: { at: -60, bed: null }, doctor: -52,
+    doctor: -52,
     disposition: { at: -9, kind: "discharge" }, departed: 10,
   },
   {
@@ -246,7 +246,7 @@ const ACTIVE: Scripted[] = [
   {
     id: "SIM-19", hn: "640088902", name: "นางสาวศิริพร มีสุข", sex: "F", age: 29,
     complaint: "ผื่นลมพิษ ไม่หอบ", arrived: -38, triaged: -35, esi: 4,
-    place: { at: 13, bed: null }, doctor: 14,
+    doctor: 14,
   },
   {
     id: "SIM-20", hn: "560010237", name: "นายสำราญ ยิ่งยง", sex: "M", age: 60,

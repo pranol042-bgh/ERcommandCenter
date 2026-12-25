@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { encounterSchema } from "@/types/er-live";
 import { isValidIsoDate } from "@/lib/format";
-import { BED_IDS, placeName } from "../beds";
+import { BED_ZONES, EXTRA_CELL, FLOOR_PLAN, WAITING_CELL } from "@/config/er-live.config";
+import { BED_IDS, PLAN_CELLS, placeName } from "../beds";
 import { maskName } from "../privacy";
 import { LiveService } from "../service";
 import { getLiveSource } from "../sources";
@@ -142,11 +143,24 @@ describe("simulator", () => {
 });
 
 describe("bed layout", () => {
-  it("matches what the hospital gave: CPR room, procedure room, 6 for ESI 2, 3 for ESI 3", () => {
-    assert.equal(BED_IDS.length, 11);
-    assert.equal(new Set(BED_IDS).size, 11);
-    assert.equal(placeName("CPR"), "ห้อง CPR");
-    assert.equal(placeName("A1"), "เตียง A1");
+  it("matches what the hospital gave: 11 beds and 2 extra", () => {
+    const count = (extra: boolean) =>
+      BED_ZONES.filter((zone) => Boolean(zone.extra) === extra).flatMap((zone) => zone.beds).length;
+    assert.equal(count(false), 11);
+    assert.equal(count(true), 2);
+    assert.equal(new Set(BED_IDS).size, 13);
+    assert.deepEqual(["CPR", "3", "เสริม 1"].map(placeName), ["ห้อง CPR", "เตียง 3", "เตียงเสริม 1"]);
+  });
+
+  it("has every bed on the floor plan, once, in a solid block", () => {
+    const names = PLAN_CELLS.map((cell) => cell.name);
+    const regular = BED_ZONES.filter((zone) => !zone.extra).flatMap((zone) => zone.beds);
+    assert.deepEqual([...names].sort(), [...regular, EXTRA_CELL, WAITING_CELL].sort());
+    const size = ({ area }: { area: string }) => {
+      const [top, left, bottom, right] = area.split(" / ").map(Number);
+      return (bottom - top) * (right - left);
+    };
+    assert.equal(PLAN_CELLS.reduce((sum, cell) => sum + size(cell), 0), FLOOR_PLAN.flat().length);
   });
 });
 

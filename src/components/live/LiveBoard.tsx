@@ -11,7 +11,6 @@ import { CensusCard } from "./CensusCard";
 import { Esi2Card } from "./Esi2Card";
 import { PathwayPanel } from "./PathwayPanel";
 import { SlaPanel } from "./SlaPanel";
-import { Unbedded } from "./Unbedded";
 import { useLiveSnapshot } from "./useLiveSnapshot";
 
 export function LiveBoard({ initial }: { initial: LiveSnapshot }) {
@@ -46,10 +45,7 @@ export function LiveBoard({ initial }: { initial: LiveSnapshot }) {
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_27rem] gap-2.5">
-          <div className="flex min-h-0 flex-col gap-2.5">
-            <BedArea zones={board.zones} />
-            <Unbedded tiles={board.unbedded} />
-          </div>
+          <BedArea board={board} />
           <ActionQueue queue={board.queue} />
         </div>
 
@@ -69,7 +65,7 @@ export function LiveBoard({ initial }: { initial: LiveSnapshot }) {
       <footer className="flex justify-between text-sm leading-tight text-live-soft">
         <span>
           <span className="text-live-ok">✓</span> ทันเวลา (นาทีที่ใช้) ·{" "}
-          <span className="text-live-missed">✕</span> ไม่ผ่าน · ตัวเลขในกรอบ = นาทีที่เหลือ · + = นาทีที่เกิน · – = ไม่ต้องทำ · ? = ยังไม่ระบุเตียง · รอ = นั่งรอ · → = แผนจาก incharge
+          <span className="text-live-missed">✕</span> ไม่ผ่าน · ตัวเลขในกรอบ = นาทีที่เหลือ · + = นาทีที่เกิน · – = ไม่ต้องทำ · ? = ยังไม่ระบุเตียง · รอ = นั่งรอ · OPD = ตรวจที่ OPD หน้า ER · → = แผนจาก incharge
         </span>
         <span>
           เป้าเวลา: ACC/AHA 2025 · SSC 2026 · NICE NG232 · ER คุณภาพ สธ. · * ค่าเริ่มต้น รอโรงพยาบาลยืนยัน

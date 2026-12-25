@@ -10,6 +10,7 @@ import type { LateStay, LiveSnapshot, PathwayKind, Tally } from "@/types/er-live
 const TITLES: Partial<Record<ViewKey, string>> = {
   all: "ผู้ป่วยใน ER ทั้งหมด",
   unplaced: "ยังไม่ระบุเตียง",
+  opd: "ตรวจที่ OPD หน้า ER (ESI 4–5)",
   act: "ต้องทำตอนนี้",
   long_stay: "อยู่ใน ER เกิน 4 ชั่วโมง",
   esi2: "ESI 2 ออกจาก ER ใน 120 นาที",

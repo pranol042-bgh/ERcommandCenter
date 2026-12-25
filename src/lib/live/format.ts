@@ -43,8 +43,16 @@ export function countdown(clock: Clock): string {
 }
 
 /** Short enough for a bed column. "?" = nobody has said where the patient is. */
-export function bedLabel({ bed, unplaced }: { bed: string | null; unplaced: boolean }): string {
-  return bed ?? (unplaced ? "?" : "รอ");
+export function bedLabel({
+  bed,
+  unplaced,
+  atOpd,
+}: {
+  bed: string | null;
+  unplaced: boolean;
+  atOpd: boolean;
+}): string {
+  return bed ?? (atOpd ? "OPD" : unplaced ? "?" : "รอ");
 }
 
 export function ago(seconds: number): string {

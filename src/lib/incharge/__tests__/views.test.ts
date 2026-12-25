@@ -9,7 +9,7 @@ const lab = (id: string) => ({ id, type: "lab" as const, label: id, orderedAt: a
 
 describe("overview drill-down", () => {
   const encounters = [
-    patient({ id: "green", bed: "B1", orders: [lab("CBC")] }),
+    patient({ id: "green", bed: "7", orders: [lab("CBC")] }),
     patient({ id: "nowhere", bed: null }),
     patient({ id: "red", bed: "CPR", orders: [lab("CBC"), lab("Lactate")] }),
     patient({ id: "chair", bed: null, ops: { placement: { kind: "waiting" } } }),

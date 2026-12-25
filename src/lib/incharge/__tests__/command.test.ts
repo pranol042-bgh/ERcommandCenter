@@ -48,7 +48,7 @@ function setup(rows: EncounterInput[]) {
 
 describe("bed mapping", () => {
   it("starts with no bed, whatever iMed sends", async () => {
-    const er = setup([{ ...row("a"), bed: "A1" } as EncounterInput]);
+    const er = setup([{ ...row("a"), bed: "1" } as EncounterInput]);
     assert.deepEqual(await er.placements(), { a: "none" });
   });
 
@@ -60,54 +60,54 @@ describe("bed mapping", () => {
       onSnapshot: ({ encounters }) => void seen.push(encounters[0].ops.placement.kind),
       onShutdown: () => {},
     });
-    assert.deepEqual(await er.toBed("a", "A1"), { ok: true });
+    assert.deepEqual(await er.toBed("a", "1"), { ok: true });
     unsubscribe();
     assert.equal(seen.at(-1), "bed");
     await er.at(6);
-    assert.deepEqual(await er.placements(), { a: "A1" });
+    assert.deepEqual(await er.placements(), { a: "1" });
   });
 
   it("asks what happened to the patient already on the bed instead of doubling up", async () => {
     const er = setup([row("a"), row("b")]);
-    await er.toBed("a", "A1");
-    const refused = await er.toBed("b", "A1");
+    await er.toBed("a", "1");
+    const refused = await er.toBed("b", "1");
     assert.deepEqual(refused, {
       ok: false,
       reason: "occupied",
       occupant: { id: "a", displayName: "สม*** ใ." },
     });
-    assert.deepEqual(await er.placements(), { a: "A1", b: "none" });
+    assert.deepEqual(await er.placements(), { a: "1", b: "none" });
   });
 
   it("swaps two patients in one step", async () => {
     const er = setup([row("a"), row("b")]);
-    await er.toBed("a", "A1");
+    await er.toBed("a", "1");
     await er.toBed("b", "CPR");
-    const placement = { kind: "bed", bed: "A1" } as const;
+    const placement = { kind: "bed", bed: "1" } as const;
     await er.send("b", { type: "place", placement, occupant: { id: "a", then: "swap" } });
-    assert.deepEqual(await er.placements(), { a: "CPR", b: "A1" });
+    assert.deepEqual(await er.placements(), { a: "CPR", b: "1" });
   });
 
   it("asks again when somebody else took the bed meanwhile", async () => {
     const er = setup([row("a"), row("b"), row("c")]);
-    await er.toBed("c", "A1");
-    const placement = { kind: "bed", bed: "A1" } as const;
+    await er.toBed("c", "1");
+    const placement = { kind: "bed", bed: "1" } as const;
     const result = await er.send("b", { type: "place", placement, occupant: { id: "a", then: "left" } });
     assert.equal(result.ok, false);
-    assert.deepEqual(await er.placements(), { a: "none", b: "none", c: "A1" });
+    assert.deepEqual(await er.placements(), { a: "none", b: "none", c: "1" });
   });
 
   it("frees the bed as soon as iMed says the patient has left", async () => {
     const er = setup([row("a"), row("b")]);
-    await er.toBed("a", "A1");
+    await er.toBed("a", "1");
     await er.at(10, [row("a", { departedAt: at(9) }), row("b")]);
-    assert.deepEqual(await er.toBed("b", "A1"), { ok: true });
+    assert.deepEqual(await er.toBed("b", "1"), { ok: true });
   });
 
   it("refuses unknown beds and patients who are not in the ER", async () => {
     const er = setup([row("a")]);
     assert.deepEqual(await er.toBed("a", "Z9"), { ok: false, reason: "unknown_bed" });
-    assert.deepEqual(await er.toBed("nobody", "A1"), { ok: false, reason: "gone" });
+    assert.deepEqual(await er.toBed("nobody", "1"), { ok: false, reason: "gone" });
   });
 });
 

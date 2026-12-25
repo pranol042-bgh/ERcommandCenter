@@ -11,19 +11,44 @@ export interface BedZone {
   /** Acuity the zone is meant for. null = any. A guide, not a rule: see the bed picker. */
   esi: Esi | null;
   beds: readonly string[];
+  /** Put up only when the ER overflows, so not part of its normal capacity. */
+  extra?: boolean;
 }
 
 /**
- * Physical bed layout, as given by the hospital in Dec 2026. iMed has no ER
- * beds: the charge nurse places patients on these. The names A1-A6 and B1-B3
- * are ours until the names on the real beds are known.
+ * The beds, as given by the hospital in Dec 2026. iMed has no ER beds: the
+ * charge nurse places patients on these. The hospital said "6 beds for ESI 2,
+ * 3 for ESI 3"; that these are 1-6 and 7-9 is our reading, to be confirmed.
  */
 export const BED_ZONES: readonly BedZone[] = [
   { label: "ห้อง CPR", esi: 1, beds: ["CPR"] },
-  { label: "ห้องหัตถการ", esi: null, beds: ["หัตถการ"] },
-  { label: "ESI 2", esi: 2, beds: ["A1", "A2", "A3", "A4", "A5", "A6"] },
-  { label: "ESI 3", esi: 3, beds: ["B1", "B2", "B3"] },
+  { label: "OR minor", esi: null, beds: ["OR minor"] },
+  { label: "ESI 2", esi: 2, beds: ["1", "2", "3", "4", "5", "6"] },
+  { label: "ESI 3", esi: 3, beds: ["7", "8", "9"] },
+  { label: "เตียงเสริม", esi: null, beds: ["เสริม 1", "เสริม 2"], extra: true },
 ];
+
+/** Cells of the floor plan that are not a bed. */
+export const EXTRA_CELL = "extra";
+export const WAITING_CELL = "waiting";
+
+/**
+ * The room seen from above, drawn from the hospital's sketch. The TV and the
+ * bed picker both follow it, so a place on screen is a place in the room.
+ * Repeating a name makes its cell larger.
+ */
+export const FLOOR_PLAN: readonly (readonly string[])[] = [
+  ["3", "4", "9", EXTRA_CELL],
+  ["2", "5", "8", "CPR"],
+  ["1", "6", "7", "CPR"],
+  ["OR minor", WAITING_CELL, WAITING_CELL, WAITING_CELL],
+];
+
+/**
+ * Seen at the OPD in front of the ER once triaged, so no bed is asked for. The
+ * hospital named ESI 4; ESI 5 is included because it is less urgent still.
+ */
+export const OPD_ESI: readonly Esi[] = [4, 5];
 
 /**
  * Where a target comes from.
